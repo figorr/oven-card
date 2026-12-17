@@ -1,0 +1,2315 @@
+import "./oven-card-editor.js";
+import { t, tOptional } from "./translations.js";
+import {
+  detectOvenPrefixes,
+  resolveCardEntities,
+  cavityNameKey,
+  prettyPrefix,
+} from "./localthings.js";
+
+const STYLE = `
+  :host {
+    --oc-gap: 12px;
+    --oc-radius: 16px;
+    --oc-accent: var(--primary-color, #ff7043);
+    --oc-green: #4caf50;
+    --oc-amber: #ff9800;
+    --oc-red: #ff5722;
+    --oc-muted: var(--secondary-text-color, #727272);
+    --oc-text: var(--primary-text-color, #212121);
+    --oc-border: var(--divider-color, rgba(0, 0, 0, 0.08));
+    --oc-surface: var(--secondary-background-color, #f5f5f5);
+    --oc-input-bg: var(--card-background-color, var(--ha-card-background, #fff));
+    --oc-transition: 0.2s ease;
+  }
+  .oven-card {
+    background: var(--ha-card-background, var(--card-background-color, #fff));
+    border-radius: var(--oc-radius);
+    padding: 18px;
+    box-shadow: var(--ha-card-box-shadow, 0 2px 4px rgba(0, 0, 0, 0.08));
+    border: 1px solid var(--ha-card-border-color, rgba(0, 0, 0, 0.04));
+    color: var(--oc-text);
+    container-type: inline-size;
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .header-left ha-icon {
+    --mdc-icon-size: 28px;
+    color: var(--oc-accent);
+    flex-shrink: 0;
+  }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .clock-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 2px 2px 10px;
+    border-radius: 999px;
+    background: var(--oc-surface);
+    border: 1px solid var(--oc-border);
+  }
+  .clock-box.no-sync { padding-right: 10px; }
+  .clock-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.05;
+  }
+  .clock-time {
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.3px;
+    color: var(--oc-text);
+  }
+  .clock-last-sync {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    color: var(--oc-muted);
+    white-space: nowrap;
+  }
+  .clock-sync {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--oc-accent);
+    cursor: pointer;
+    transition: background var(--oc-transition);
+  }
+  .clock-sync:hover { background: color-mix(in srgb, var(--oc-accent) 15%, transparent); }
+  .clock-sync:active { transform: scale(0.94); }
+  .clock-sync ha-icon { --mdc-icon-size: 18px; pointer-events: none; }
+  .clock-sync:disabled { opacity: 0.4; cursor: default; }
+  .title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: var(--oc-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .shared-bar {
+    background: var(--oc-surface);
+    border: 1px solid var(--oc-border);
+    border-radius: 14px;
+    padding: 10px 12px;
+    margin-bottom: var(--oc-gap);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .shared-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .shared-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .shared-color { max-width: 230px; }
+  .cavities {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: var(--oc-gap);
+    align-items: start;
+  }
+  .cavity {
+    --oc-state: var(--oc-muted);
+    background: var(--oc-surface);
+    border: 1px solid var(--oc-border);
+    border-radius: 14px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    transition: background-color var(--oc-transition), border-color var(--oc-transition), box-shadow var(--oc-transition);
+  }
+  .cavity.status-ready { --oc-state: var(--oc-accent); }
+  .cavity.status-preheat { --oc-state: var(--oc-amber); }
+  .cavity.status-cooking { --oc-state: var(--oc-red); }
+  .cavity.status-pause { --oc-state: var(--oc-amber); }
+  .cavity.status-finish { --oc-state: var(--oc-green); }
+  .cavity.status-unavailable { --oc-state: var(--oc-muted); opacity: 0.8; }
+  .cavity.is-active {
+    background: color-mix(in srgb, var(--oc-state) 18%, var(--oc-surface));
+    border-color: color-mix(in srgb, var(--oc-state) 60%, transparent);
+    box-shadow:
+      inset 0 4px 0 var(--oc-state),
+      0 8px 22px color-mix(in srgb, var(--oc-state) 22%, transparent);
+  }
+  .cavity.is-active .cavity-name {
+    color: color-mix(in srgb, var(--oc-state) 78%, var(--oc-text));
+  }
+  .cavity.is-active .status-pill {
+    background: color-mix(in srgb, var(--oc-state) 28%, var(--oc-surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oc-state) 42%, transparent);
+  }
+  .cavity.status-cooking .status-pill ha-icon,
+  .cavity.status-preheat .status-pill ha-icon {
+    animation: oc-pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes oc-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cavity.status-cooking .status-pill ha-icon,
+    .cavity.status-preheat .status-pill ha-icon { animation: none; }
+    .gauge .gauge-progress, .progress-fill { transition: none; }
+  }
+  .cavity-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .cavity-name {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--oc-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px 4px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+    color: var(--oc-state);
+    background: color-mix(in srgb, var(--oc-state) 14%, transparent);
+  }
+  .status-pill ha-icon { --mdc-icon-size: 15px; }
+  .alert {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--oc-red) 12%, transparent);
+    color: var(--oc-red);
+  }
+  .alert ha-icon { --mdc-icon-size: 16px; flex-shrink: 0; }
+  .cavity-main {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .gauge {
+    position: relative;
+    width: 122px;
+    height: 122px;
+    flex: 0 0 122px;
+    cursor: pointer;
+  }
+  .gauge svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .gauge circle {
+    fill: none;
+    stroke-width: 8;
+    transform: rotate(-90deg);
+    transform-origin: 50% 50%;
+    transform-box: fill-box;
+  }
+  .gauge .gauge-bg {
+    stroke: color-mix(in srgb, var(--oc-muted) 16%, transparent);
+  }
+  .gauge .gauge-progress {
+    stroke: var(--oc-state);
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.6s ease, stroke 0.3s ease;
+  }
+  .gauge-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .gauge-temp {
+    display: flex;
+    align-items: baseline;
+    gap: 1px;
+    font-size: 27px;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--oc-text);
+    font-variant-numeric: tabular-nums;
+  }
+  .gauge-temp .unit {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--oc-muted);
+  }
+  .gauge-label {
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--oc-muted);
+    margin-top: 5px;
+  }
+  .facts {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .fact {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 12.5px;
+    color: var(--oc-text);
+  }
+  .fact.fact-col {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .fact-line {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .fact ha-icon {
+    --mdc-icon-size: 17px;
+    color: var(--oc-state);
+    flex-shrink: 0;
+  }
+  .fact-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--oc-muted);
+    white-space: nowrap;
+  }
+  .fact-value {
+    margin-left: auto;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .progress-track {
+    height: 4px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--oc-muted) 16%, transparent);
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--oc-state);
+    transition: width 0.5s ease, background 0.3s ease;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: color-mix(in srgb, var(--oc-muted) 10%, transparent);
+    color: var(--oc-muted);
+  }
+  .chip ha-icon { --mdc-icon-size: 13px; }
+  .chip.warn {
+    background: color-mix(in srgb, var(--oc-amber) 18%, transparent);
+    color: var(--oc-amber);
+  }
+  .chip.danger {
+    background: color-mix(in srgb, var(--oc-red) 16%, transparent);
+    color: var(--oc-red);
+  }
+  .chip.ok {
+    background: color-mix(in srgb, var(--oc-green) 14%, transparent);
+    color: var(--oc-green);
+  }
+  .controls {
+    border-top: 1px solid var(--oc-border);
+    padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .control-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--oc-red) 12%, transparent);
+    color: var(--oc-red);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .control-error ha-icon { --mdc-icon-size: 16px; flex-shrink: 0; }
+  .control-label {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: var(--oc-muted);
+    margin-bottom: 4px;
+  }
+  .mode-select {
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--oc-border);
+    background: var(--oc-input-bg);
+    color: var(--oc-text);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+  .mode-select:focus {
+    border-color: var(--oc-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--oc-accent) 20%, transparent);
+  }
+  .mode-select:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .steppers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .stepper-box {
+    display: flex;
+    align-items: center;
+    border-radius: 9px;
+    border: 1px solid var(--oc-border);
+    background: var(--oc-input-bg);
+    overflow: hidden;
+  }
+  .step-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 38px;
+    border: none;
+    background: transparent;
+    color: var(--oc-accent);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background var(--oc-transition);
+  }
+  .step-btn:hover { background: color-mix(in srgb, var(--oc-accent) 10%, transparent); }
+  .step-btn:active { background: color-mix(in srgb, var(--oc-accent) 20%, transparent); }
+  .step-btn ha-icon { --mdc-icon-size: 18px; pointer-events: none; }
+  .step-btn:disabled { opacity: 0.35; cursor: default; background: transparent; }
+  .stepper-value {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 3px;
+  }
+  .stepper-input {
+    width: 100%;
+    min-width: 0;
+    max-width: 64px;
+    border: none;
+    background: transparent;
+    outline: none;
+    text-align: right;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--oc-text);
+    padding: 0;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  .stepper-input::-webkit-outer-spin-button,
+  .stepper-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  .stepper-input:focus { color: var(--oc-accent); }
+  .stepper-input:disabled { opacity: 0.5; }
+  .stepper-unit {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--oc-muted);
+    flex-shrink: 0;
+  }
+  .actions {
+    display: flex;
+    gap: 8px;
+  }
+  .btn-action {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    transition: all var(--oc-transition);
+  }
+  .btn-action ha-icon { --mdc-icon-size: 18px; pointer-events: none; }
+  .btn-action:not(:disabled):active { transform: scale(0.97); }
+  .btn-start {
+    background: var(--oc-accent);
+    color: #fff;
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--oc-accent) 30%, transparent);
+  }
+  .btn-start:not(:disabled):hover { filter: brightness(1.06); }
+  .btn-start:disabled {
+    background: color-mix(in srgb, var(--oc-muted) 18%, transparent);
+    color: var(--oc-muted);
+    box-shadow: none;
+    cursor: default;
+  }
+  .btn-stop {
+    background: color-mix(in srgb, var(--oc-red) 12%, transparent);
+    color: var(--oc-red);
+  }
+  .btn-stop:not(:disabled):hover {
+    background: var(--oc-red);
+    color: #fff;
+  }
+  .btn-stop:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .cavity.is-active .btn-stop:not(:disabled) {
+    background: var(--oc-red);
+    color: #fff;
+  }
+  .extras {
+    border-top: 1px solid var(--oc-border);
+    padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .extras-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+    gap: 6px;
+  }
+  .extra-tile {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: color-mix(in srgb, var(--oc-muted) 9%, transparent);
+    color: var(--oc-muted);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--oc-transition);
+    text-align: left;
+    min-width: 0;
+  }
+  .extra-tile ha-icon { --mdc-icon-size: 16px; flex-shrink: 0; pointer-events: none; }
+  .extra-tile span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .extra-tile.action { color: var(--oc-text); }
+  .extra-tile:not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--oc-accent) 40%, transparent);
+    color: var(--oc-accent);
+  }
+  .extra-tile.on {
+    background: color-mix(in srgb, var(--oc-accent) 16%, transparent);
+    color: var(--oc-accent);
+    border-color: color-mix(in srgb, var(--oc-accent) 35%, transparent);
+  }
+  .extra-tile:not(:disabled):active { transform: scale(0.96); }
+  .extra-tile:disabled { opacity: 0.4; cursor: default; }
+  .empty-state {
+    padding: 26px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    text-align: center;
+    color: var(--oc-muted);
+    font-size: 13px;
+  }
+  .empty-state ha-icon { --mdc-icon-size: 38px; opacity: 0.5; }
+  .empty-state small { font-size: 11.5px; opacity: 0.85; max-width: 320px; }
+  @container (max-width: 370px) {
+    .steppers { grid-template-columns: 1fr; }
+    .gauge { width: 102px; height: 102px; flex-basis: 102px; }
+    .gauge-temp { font-size: 23px; }
+  }
+`;
+
+const PROGRESS_RADIUS = 52;
+const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RADIUS;
+const NONE_OPTION = "__none__";
+// Preferred display order for cooking modes, following the oven's own panel.
+// Prefixes (Upper/Lower) are stripped before ranking.
+const MODE_ORDER = [
+  "convection",
+  "top_convection",
+  "conventional",
+  "large_grill",
+  "small_grill",
+  "bottom_convection",
+  "bottom_heat_plus_convection",
+  "top_heat_plus_convection",
+  "plate_warm",
+  "keep_warm",
+  "bottom",
+  "air_fry",
+  "air_fryer",
+  "autocook",
+  "convection_bake",
+  "convection_broil",
+  "convection_roast",
+  "broil",
+  "steam_bake",
+  "steam_roast",
+  "frozen_pizza_plus",
+  "slow_cook",
+  "bread_proof",
+  "dehydrate",
+  "self_clean",
+  "descale",
+  "drain",
+  "healthycook1",
+  "healthycook2",
+  "healthycook3",
+  "healthycook4",
+  "healthycook5",
+  "healthycook6",
+];
+
+const EXTRA_TOGGLES = [
+  { key: "lamp", icon: "mdi:lightbulb", activeIcon: "mdi:lightbulb-on" },
+  { key: "fast_preheat", icon: "mdi:fire" },
+  { key: "natural_steam", icon: "mdi:kettle-steam" },
+  { key: "sound", icon: "mdi:volume-high" },
+  { key: "energy_saving", icon: "mdi:leaf" },
+  { key: "ambient_light", icon: "mdi:led-strip-variant" },
+];
+
+const EXTRA_BUTTONS = [
+  { key: "diagnosis_start", icon: "mdi:stethoscope" },
+];
+
+const STATUS_ICONS = {
+  idle: "mdi:power-standby",
+  ready: "mdi:check-circle-outline",
+  preheat: "mdi:thermometer-chevron-up",
+  cooking: "mdi:fire",
+  pause: "mdi:pause-circle-outline",
+  finish: "mdi:check-circle",
+  unavailable: "mdi:alert-circle-outline",
+};
+
+function esc(value) {
+  return String(value === null || value === undefined ? "" : value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+class OvenCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+    this._hass = null;
+    this._lastSignature = null;
+    this._clockTimer = null;
+    this._drafts = new Map();
+    this._modeSpecs = new Map();
+    this._sharedDraftTokens = new Map();
+    this._sharedActiveClearing = new Set();
+    this._deviceIdCache = new Map();
+    this._startingKeys = new Set();
+    this._startError = null;
+
+    this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
+    this.shadowRoot.addEventListener("change", (e) => this._onChange(e));
+    this.shadowRoot.addEventListener("keydown", (e) => this._onKeydown(e));
+  }
+
+  static async getConfigElement() {
+    await customElements.whenDefined("oven-card-editor");
+    return document.createElement("oven-card-editor");
+  }
+
+  static getStubConfig() {
+    return { title: "HORNO" };
+  }
+
+  setConfig(config) {
+    this._config = config ? JSON.parse(JSON.stringify(config)) : {};
+    this._lastSignature = null;
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._signature() === this._lastSignature) return;
+    this._render();
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  connectedCallback() {
+    if (this._hass && !this.shadowRoot.innerHTML) {
+      this._lastSignature = null;
+      this._render();
+    }
+    this._startClock();
+  }
+
+  disconnectedCallback() {
+    if (this._clockTimer) {
+      clearInterval(this._clockTimer);
+      this._clockTimer = null;
+    }
+  }
+
+  _startClock() {
+    if (this._clockTimer) return;
+    this._clockTimer = setInterval(() => this._updateClock(), 15000);
+  }
+
+  _updateClock() {
+    const el = this.shadowRoot.querySelector(".clock-time");
+    if (el) el.textContent = this._formatClockTime(new Date());
+  }
+
+  _formatClockTime(date) {
+    try {
+      return new Intl.DateTimeFormat(this._lang(), {
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(date);
+    } catch (err) {
+      return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+  }
+
+  _formatLastSync(raw) {
+    if (!raw || raw === "unknown" || raw === "unavailable") return null;
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return null;
+    return this._formatClockTime(date);
+  }
+
+  getCardSize() {
+    const { cavities, shared } = this._resolveState();
+    if (this._config && this._config.glance_mode) {
+      const active = cavities.filter((cavity) => this._isCavityActive(cavity)).length;
+      if (active > 1) return 14;
+      if (active === 1) return 9;
+      return 3;
+    }
+    if (cavities.length > 1) return 14;
+    if (Object.values(shared).some(Boolean)) return 10;
+    return cavities.length ? 9 : 6;
+  }
+
+  _isCavityActive(cavity) {
+    if (!this._hass || !cavity || !cavity.entities) return false;
+    const ents = cavity.entities;
+    const val = (key) => {
+      const id = ents[key];
+      const stateObj = id ? this._hass.states[id] : null;
+      return stateObj ? stateObj.state : null;
+    };
+    const ovenRaw = val("oven_state");
+    const machineRaw = val("machine_state");
+    const cycleRaw = val("cycle_active");
+    return (
+      ovenRaw === "preheat" ||
+      ovenRaw === "cooking" ||
+      machineRaw === "active" ||
+      cycleRaw === "on" ||
+      machineRaw === "pause"
+    );
+  }
+
+  _lang() {
+    return ((this._hass && this._hass.language) || "en").toLowerCase();
+  }
+
+  _resolveState() {
+    const hass = this._hass;
+    if (!hass) return { cavities: [], shared: {} };
+    const config = this._config || {};
+    const defs = Array.isArray(config.cavities) && config.cavities.length
+      ? config.cavities
+      : detectOvenPrefixes(hass).map((prefix) => ({ prefix }));
+    const resolved = resolveCardEntities(hass, defs, config.entities || {});
+    const cavities = defs
+      .map((def, i) => {
+        const prefix = ((def && def.prefix) || "").trim();
+        const entities = resolved.cavities[i] || {};
+        let name = ((def && def.name) || "").trim();
+        if (!name) {
+          const nameKey = cavityNameKey(prefix);
+          if (nameKey) name = t(hass, nameKey);
+          else if (prefix) name = prettyPrefix(prefix);
+          else name = t(hass, "cavity");
+        }
+        const rawDraft = (def && def.draft) || {};
+        const draft = {
+          mode: typeof rawDraft.mode === "string" ? rawDraft.mode.trim() : "",
+          temperature:
+            typeof rawDraft.temperature === "string"
+              ? rawDraft.temperature.trim()
+              : typeof rawDraft.setpoint === "string"
+                ? rawDraft.setpoint.trim()
+                : "",
+          time:
+            typeof rawDraft.time === "string"
+              ? rawDraft.time.trim()
+              : typeof rawDraft.cook_time === "string"
+                ? rawDraft.cook_time.trim()
+                : "",
+        };
+        const hasSharedDraft = !!(draft.mode && draft.temperature && draft.time);
+        return {
+          name,
+          prefix,
+          entities,
+          draft: hasSharedDraft ? draft : null,
+        };
+      })
+      .filter((cavity) => Object.values(cavity.entities).some((id) => !!id));
+    return { cavities, shared: resolved.shared };
+  }
+
+  _signature() {
+    const hass = this._hass;
+    if (!hass) return "";
+    const parts = [JSON.stringify(this._config || {}), hass.language || ""];
+    const { cavities, shared } = this._resolveState();
+    const scopes = [["shared", shared]];
+    for (const cavity of cavities) {
+      scopes.push(["cavity", cavity.entities]);
+      if (cavity.draft) scopes.push(["draft", cavity.draft]);
+    }
+    for (const [scope, entities] of scopes) {
+      for (const [key, entityId] of Object.entries(entities)) {
+        if (!entityId) continue;
+        const stateObj = hass.states[entityId];
+        parts.push(scope, key, entityId, stateObj ? stateObj.state : "");
+        if (!stateObj || !stateObj.attributes) continue;
+        const attrs = stateObj.attributes;
+        if (key === "oven_mode" || key === "ambient_light_color") {
+          parts.push((attrs.options || []).join("|"));
+        }
+        if (
+          key === "oven_setpoint" ||
+          key === "cook_time" ||
+          key === "probe_target"
+        ) {
+          parts.push(attrs.step, attrs.min, attrs.max, attrs.unit_of_measurement);
+        }
+        if (key === "current_temp" || key === "probe_temp") {
+          parts.push(attrs.unit_of_measurement);
+        }
+      }
+    }
+    return parts.join("::");
+  }
+
+  _headerHTML(title, shared) {
+    const hass = this._hass;
+    const L = (key, vars) => t(hass, key, vars);
+    const syncId = shared && shared.sync_clock;
+    let syncBtn = "";
+    let lastSync = null;
+    if (syncId) {
+      const syncObj = hass.states[syncId] || null;
+      lastSync = this._formatLastSync(syncObj ? syncObj.state : null);
+      const titleText =
+        L("sync_clock") +
+        (lastSync ? ` · ${L("last_sync", { time: lastSync })}` : "");
+      const disabled = !syncObj || syncObj.state === "unavailable";
+      syncBtn = `<button type="button" class="clock-sync" data-action="press" data-entity="${esc(syncId)}" title="${esc(titleText)}" aria-label="${esc(titleText)}"${disabled ? " disabled" : ""}>
+        <ha-icon icon="mdi:clock-check-outline"></ha-icon>
+      </button>`;
+    }
+    const lastSyncHTML = lastSync
+      ? `<span class="clock-last-sync">${esc(L("last_sync_short", { time: lastSync }))}</span>`
+      : "";
+    return `<div class="header">
+      <div class="header-left">
+        <ha-icon icon="mdi:stove"></ha-icon>
+        <span class="title">${esc(title)}</span>
+      </div>
+      <div class="header-right">
+        <div class="clock-box${syncBtn ? "" : " no-sync"}" title="${esc(L("clock_tooltip"))}">
+          <span class="clock-text">
+            <span class="clock-time">${esc(this._formatClockTime(new Date()))}</span>
+            ${lastSyncHTML}
+          </span>
+          ${syncBtn}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  _render() {
+    const root = this.shadowRoot;
+    const hass = this._hass;
+
+    if (!hass) {
+      root.innerHTML = `<style>${STYLE}</style>
+        <div class="oven-card">
+          <div class="empty-state">
+            <ha-icon icon="mdi:stove"></ha-icon>
+            <span>${esc(t(null, "no_hass"))}</span>
+          </div>
+        </div>`;
+      return;
+    }
+
+    this._lastSignature = this._signature();
+    const config = this._config || {};
+    const title = String(config.title || config.name || t(hass, "title_default"));
+    const { cavities, shared } = this._resolveState();
+    const hasShared = Object.values(shared).some((id) => !!id);
+    const hasCavities = cavities.some((c) =>
+      Object.values(c.entities).some((id) => !!id)
+    );
+    const headerHTML = this._headerHTML(title, shared);
+
+    if (!hasShared && !hasCavities) {
+      root.innerHTML = `<style>${STYLE}</style>
+        <div class="oven-card">
+          ${headerHTML}
+          <div class="empty-state">
+            <ha-icon icon="mdi:stove-off"></ha-icon>
+            <span>${esc(t(hass, "no_entities"))}</span>
+            <small>${esc(t(hass, "no_entities_hint"))}</small>
+          </div>
+        </div>`;
+      return;
+    }
+
+    const glanceMode = config.glance_mode === true;
+    const anyActiveCavity = cavities.some(
+      (cavity) =>
+        Object.values(cavity.entities).some((id) => !!id) &&
+        this._isCavityActive(cavity)
+    );
+    const sharedHTML = this._sharedHTML(shared, {
+      glanceIdle: glanceMode && !anyActiveCavity,
+    });
+    const visibleCavities = cavities
+      .filter((cavity) => Object.values(cavity.entities).some((id) => !!id))
+      .filter((cavity) => !glanceMode || this._isCavityActive(cavity));
+    const cavitiesHTML = visibleCavities
+      .map((cavity) => this._cavityHTML(cavity, shared))
+      .join("");
+
+    root.innerHTML = `<style>${STYLE}</style>
+      <div class="oven-card">
+        ${headerHTML}
+        ${sharedHTML}
+        ${cavitiesHTML ? `<div class="cavities">${cavitiesHTML}</div>` : ""}
+      </div>`;
+  }
+
+  _sharedHTML(shared, options = {}) {
+    const hass = this._hass;
+    if (!hass) return "";
+    const L = (key, vars) => t(hass, key, vars);
+    const statusOf = (key) => {
+      const id = shared[key];
+      const stateObj = id ? hass.states[id] : null;
+      return stateObj ? stateObj.state : null;
+    };
+
+    const chips = [];
+    const addChip = (icon, text, cls) => {
+      chips.push(`<span class="chip${cls ? ` ${cls}` : ""}"><ha-icon icon="${esc(icon)}"></ha-icon>${esc(text)}</span>`);
+    };
+
+    if (shared.door) {
+      const doorRaw = statusOf("door");
+      if (doorRaw === "on") addChip("mdi:door-open", L("door_open"), "warn");
+      else if (doorRaw === "off") addChip("mdi:door-closed", L("door_closed"), "");
+    }
+    if (shared.divider) {
+      const dividerRaw = statusOf("divider");
+      if (dividerRaw === "on") addChip("mdi:view-split-horizontal", L("divider_on"), "");
+      else if (dividerRaw === "off") addChip("mdi:view-split-horizontal", L("divider_off"), "");
+    }
+    if (shared.remote_control) {
+      const remoteRaw = statusOf("remote_control");
+      if (remoteRaw === "off") {
+        addChip("mdi:link-off", L("remote_off"), "warn");
+      } else if (remoteRaw === "on") {
+        addChip("mdi:remote", L("remote_on"), "ok");
+      }
+    }
+    if (shared.child_lock) {
+      const lockRaw = statusOf("child_lock");
+      // LocalThings' child_lock binary sensor is inverted from its label:
+      // "off" means the lock is engaged and "on" means it is released.
+      if (lockRaw === "off") {
+        addChip("mdi:lock", L("child_lock"), "ok");
+      } else if (lockRaw === "on") {
+        addChip("mdi:lock-open-variant", L("child_lock"), "danger");
+      }
+    }
+    if (shared.reservoir_open && statusOf("reservoir_open") === "on") {
+      addChip("mdi:cup-water", L("reservoir_open"), "warn");
+    }
+
+    const controlsHTML = this._sharedControlsHTML(shared, L, options);
+    if (!chips.length && !controlsHTML) return "";
+    return `<div class="shared-bar">
+      ${chips.length ? `<div class="shared-status">${chips.join("")}</div>` : ""}
+      ${controlsHTML}
+    </div>`;
+  }
+
+  _sharedControlsHTML(shared, L, options = {}) {
+    if (this._config && this._config.show_extras === false) return "";
+    if (!this._hass) return "";
+
+    const tiles = [];
+    const glanceIdle = options.glanceIdle === true;
+    const glanceIdleAllowed = new Set(["lamp", "sound", "ambient_light"]);
+    for (const item of EXTRA_TOGGLES) {
+      if (glanceIdle && !glanceIdleAllowed.has(item.key)) continue;
+      const entityId = shared[item.key];
+      if (!entityId) continue;
+      const stateObj = this._hass.states[entityId] || null;
+      const on = !!stateObj && stateObj.state === "on";
+      const disabled = !stateObj || stateObj.state === "unavailable";
+      const icon = on && item.activeIcon ? item.activeIcon : item.icon;
+      tiles.push(`<button type="button" class="extra-tile${on ? " on" : ""}" data-action="toggle" data-entity="${esc(entityId)}" aria-pressed="${on}"${disabled ? " disabled" : ""}>
+        <ha-icon icon="${icon}"></ha-icon>
+        <span>${esc(L(item.key))}</span>
+      </button>`);
+    }
+    if (!glanceIdle) {
+      for (const item of EXTRA_BUTTONS) {
+        const entityId = shared[item.key];
+        if (!entityId) continue;
+        const stateObj = this._hass.states[entityId] || null;
+        const disabled = !stateObj || stateObj.state === "unavailable";
+        tiles.push(`<button type="button" class="extra-tile action" data-action="press" data-entity="${esc(entityId)}"${disabled ? " disabled" : ""}>
+          <ha-icon icon="${item.icon}"></ha-icon>
+          <span>${esc(L(item.key))}</span>
+        </button>`);
+      }
+    }
+
+    const colorSelect = shared.ambient_light_color
+      ? `<div class="shared-color">${this._buildSelect(
+          shared.ambient_light_color,
+          "ambient_light_color",
+          L("ambient_light_color"),
+          {}
+        )}</div>`
+      : "";
+
+    if (!tiles.length && !colorSelect) return "";
+    return `<div class="shared-controls">
+      ${tiles.length ? `<div class="extras-grid">${tiles.join("")}</div>` : ""}
+      ${colorSelect}
+    </div>`;
+  }
+
+  _cavityHTML(cavity, shared) {
+    const hass = this._hass;
+    const L = (key, vars) => t(hass, key, vars);
+    const ents = cavity.entities;
+    const sharedEnts = shared || {};
+
+    const st = (key) => {
+      const id = ents[key];
+      return id ? hass.states[id] || null : null;
+    };
+    const val = (key) => {
+      const stateObj = st(key);
+      return stateObj ? stateObj.state : null;
+    };
+
+    const ovenRaw = val("oven_state");
+    const machineRaw = val("machine_state");
+    const cycleRaw = val("cycle_active");
+    const remoteStateObj = sharedEnts.remote_control
+      ? hass.states[sharedEnts.remote_control] || null
+      : null;
+    const remoteRaw = remoteStateObj ? remoteStateObj.state : null;
+    const remoteOff = !!sharedEnts.remote_control && remoteRaw === "off";
+    if (
+      this._startError &&
+      this._startError.key === "start_remote_off" &&
+      !remoteOff
+    ) {
+      this._startError = null;
+    }
+
+    const running =
+      ovenRaw === "preheat" ||
+      ovenRaw === "cooking" ||
+      machineRaw === "active" ||
+      cycleRaw === "on";
+    const paused = !running && machineRaw === "pause";
+    const active = running || paused;
+    const draftKey = this._draftKey(ents);
+    const sharedDraft = cavity.draft || null;
+    const useDraft = !active && !!ents.oven_mode;
+    if (!useDraft) this._drafts.delete(draftKey);
+    if (active) {
+      if (sharedDraft && !this._sharedActiveClearing.has(sharedDraft.mode)) {
+        this._sharedActiveClearing.add(sharedDraft.mode);
+        this._writeSharedDraft(sharedDraft, "", 0, 0).catch(() => {});
+      }
+    } else if (sharedDraft) {
+      this._sharedActiveClearing.delete(sharedDraft.mode);
+    }
+    const useSharedDraft = useDraft && !!sharedDraft;
+    const draft = useDraft
+      ? useSharedDraft
+        ? this._readSharedDraft(sharedDraft)
+        : this._drafts.get(draftKey) || null
+      : null;
+    const hasDraftMode = !!(draft && draft.mode);
+    const noSelection = useDraft && !hasDraftMode;
+
+    const knownStates = [machineRaw, ovenRaw, cycleRaw].filter((v) => v !== null);
+    const allUnavailable =
+      knownStates.length > 0 &&
+      knownStates.every((v) => v === "unavailable" || v === "unknown");
+
+    let statusKey = "idle";
+    if (allUnavailable) statusKey = "unavailable";
+    else if (paused) statusKey = "pause";
+    else if (ovenRaw === "preheat") statusKey = "preheat";
+    else if (running) statusKey = "cooking";
+    else if (ovenRaw === "finish") statusKey = "finish";
+    else if (ovenRaw === "ready") statusKey = "ready";
+
+    const statusIcon = STATUS_ICONS[statusKey] || STATUS_ICONS.idle;
+    const statusEntityId = ents.oven_state || ents.machine_state || "";
+    const statusMoreInfo = statusEntityId
+      ? ` data-more-info="${esc(statusEntityId)}"`
+      : "";
+
+    // Temperature and gauge
+    const tempState = st("current_temp");
+    const tempUnit = (tempState && tempState.attributes && tempState.attributes.unit_of_measurement) || "°C";
+    const tempNum = this._parseNumeric(val("current_temp"));
+    const tempDisplay = tempNum === null ? "—" : this._formatNumber(tempNum);
+
+    const progressRaw = val("progress");
+    const progressNum = this._parseNumeric(progressRaw);
+    const hasProgress = progressNum !== null;
+    const progress = hasProgress ? Math.max(0, Math.min(100, Math.round(progressNum))) : 0;
+
+    const setpointState = st("oven_setpoint");
+    const setpointUnit = (setpointState && setpointState.attributes && setpointState.attributes.unit_of_measurement) || tempUnit;
+    const setpointNum = this._parseNumeric(val("oven_setpoint"));
+    let setpointDisplay;
+    if (noSelection) {
+      setpointDisplay = `0 ${setpointUnit}`;
+    } else if (useDraft && draft && draft.setpoint === null) {
+      setpointDisplay = L("auto_value");
+    } else if (useDraft && draft && draft.setpoint !== null) {
+      setpointDisplay = `${this._formatNumber(draft.setpoint)} ${setpointUnit}`;
+    } else if (setpointNum === null) {
+      setpointDisplay = "—";
+    } else {
+      setpointDisplay = `${this._formatNumber(setpointNum)} ${setpointUnit}`;
+    }
+
+    const gaugeMoreInfo = ents.current_temp || ents.oven_setpoint || ents.oven_state || "";
+    const dashOffset = (
+      PROGRESS_CIRCUMFERENCE *
+      (1 - progress / 100)
+    ).toFixed(2);
+
+    // Facts
+    const facts = [];
+    if (ents.oven_setpoint) {
+      facts.push(`<div class="fact">
+        <ha-icon icon="mdi:thermometer-chevron-up"></ha-icon>
+        <span class="fact-label">${esc(L("target"))}</span>
+        <span class="fact-value">${esc(setpointDisplay)}</span>
+      </div>`);
+    }
+    if (ents.progress) {
+      facts.push(`<div class="fact fact-col">
+        <div class="fact-line">
+          <ha-icon icon="mdi:percent"></ha-icon>
+          <span class="fact-label">${esc(L("progress"))}</span>
+          <span class="fact-value">${hasProgress ? `${progress}%` : "—"}</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" style="width: ${progress}%"></div></div>
+      </div>`);
+    }
+    if (ents.operation_time) {
+      const opNum = this._parseNumeric(val("operation_time"));
+      if (opNum !== null) {
+        facts.push(`<div class="fact">
+          <ha-icon icon="mdi:timer-outline"></ha-icon>
+          <span class="fact-label">${esc(running ? L("remaining") : L("duration"))}</span>
+          <span class="fact-value">${esc(this._formatDuration(opNum))}</span>
+        </div>`);
+      }
+    }
+    if (ents.finish_time) {
+      const finishText = this._formatFinishTime(val("finish_time"));
+      if (finishText) {
+        facts.push(`<div class="fact">
+          <ha-icon icon="mdi:clock-outline"></ha-icon>
+          <span class="fact-label">${esc(L("finish_at"))}</span>
+          <span class="fact-value">${esc(finishText)}</span>
+        </div>`);
+      }
+    }
+
+    // Chips (secondary status)
+    const chips = [];
+    const addChip = (icon, text, cls) => {
+      chips.push(`<span class="chip${cls ? ` ${cls}` : ""}"><ha-icon icon="${esc(icon)}"></ha-icon>${esc(text)}</span>`);
+    };
+    if (ents.probe_temp) {
+      const probeNum = this._parseNumeric(val("probe_temp"));
+      if (probeNum !== null) {
+        const probeState = st("probe_temp");
+        const probeUnit =
+          (probeState && probeState.attributes && probeState.attributes.unit_of_measurement) ||
+          tempUnit;
+        let probeTarget = this._parseNumeric(val("probe_target"));
+        if (probeTarget === null) probeTarget = this._parseNumeric(val("probe_setpoint"));
+        const probeText =
+          `${L("probe")}: ${this._formatNumber(probeNum)} ${probeUnit}` +
+          (probeTarget !== null ? ` / ${this._formatNumber(probeTarget)} ${probeUnit}` : "");
+        addChip("mdi:thermometer-probe", probeText, "");
+      }
+    }
+
+    // Alarm banner
+    const alarmRaw = val("alarm_code");
+    let alarmHTML = "";
+    if (
+      ents.alarm_code &&
+      alarmRaw !== null &&
+      !["unknown", "unavailable", "", "0", "none", "no_alarm", "off"].includes(
+        String(alarmRaw).toLowerCase()
+      )
+    ) {
+      alarmHTML = `<div class="alert">
+        <ha-icon icon="mdi:alert-octagon-outline"></ha-icon>
+        <span>${esc(L("alarm"))}: ${esc(alarmRaw)}</span>
+      </div>`;
+    }
+
+    // Controls
+    const hasMode = !!ents.oven_mode;
+    const hasSetpoint = !!ents.oven_setpoint;
+    const hasCookTime = !!ents.cook_time;
+    const hasStart = !!ents.start;
+    const hasStop = !!ents.stop;
+    const hasControls = hasMode || hasSetpoint || hasCookTime || hasStart || hasStop;
+
+    let controlsHTML = "";
+    if (hasControls) {
+      const modeHTML = hasMode
+        ? this._buildSelect(ents.oven_mode, "oven_mode", L("mode"), {
+            hideIdle: true,
+            includeNone: useDraft,
+            noneSelected: noSelection,
+            selectedValue: useDraft
+              ? hasDraftMode
+                ? draft.mode
+                : NONE_OPTION
+              : undefined,
+            noneLabel: L("mode_none"),
+            placeholder: L("mode_placeholder"),
+            draftKey: useDraft ? draftKey : null,
+            setpointEntity: ents.oven_setpoint || "",
+            helperMode: useSharedDraft ? sharedDraft.mode : "",
+            helperTemperature: useSharedDraft ? sharedDraft.temperature : "",
+            helperTime: useSharedDraft ? sharedDraft.time : "",
+          })
+        : "";
+      const steppers = [];
+      if (hasSetpoint) {
+        const helperEntity = useSharedDraft ? sharedDraft.temperature : "";
+        const spOptions = !useDraft
+          ? {}
+          : noSelection
+            ? { locked: true, displayValue: 0, draftKey, helperEntity }
+            : {
+                displayValue: draft.setpoint === null ? "" : draft.setpoint,
+                placeholder: L("auto_value"),
+                draftKey,
+                helperEntity,
+              };
+        steppers.push(
+          this._stepperHTML(
+            ents.oven_setpoint,
+            "oven_setpoint",
+            L("setpoint"),
+            setpointUnit,
+            spOptions
+          )
+        );
+      }
+      if (hasCookTime) {
+        const helperEntity = useSharedDraft ? sharedDraft.time : "";
+        const timeOptions = !useDraft
+          ? {}
+          : noSelection
+            ? { locked: true, displayValue: 0, draftKey, helperEntity }
+            : {
+                displayValue: draft.cookTime === null ? "" : draft.cookTime,
+                placeholder: L("auto_value"),
+                draftKey,
+                helperEntity,
+              };
+        steppers.push(
+          this._stepperHTML(
+            ents.cook_time,
+            "cook_time",
+            L("cook_time"),
+            L("minutes_short"),
+            timeOptions
+          )
+        );
+      }
+      const actions = [];
+      if (hasStart) {
+        const startState = hass.states[ents.start];
+        const startDisabled = !startState || active || noSelection;
+        const helperAttrs = useSharedDraft
+          ? ` data-helper-mode="${esc(sharedDraft.mode)}" data-helper-temperature="${esc(sharedDraft.temperature)}" data-helper-time="${esc(sharedDraft.time)}"`
+          : "";
+        actions.push(`<button type="button" class="btn-action btn-start" data-action="start" data-entity="${esc(ents.start)}" data-draft-key="${esc(draftKey)}" data-mode-entity="${esc(ents.oven_mode || "")}" data-setpoint-entity="${esc(ents.oven_setpoint || "")}" data-time-entity="${esc(ents.cook_time || "")}"${helperAttrs} ${startDisabled ? "disabled" : ""}>
+          <ha-icon icon="mdi:play"></ha-icon>
+          <span>${esc(L("start"))}</span>
+        </button>`);
+      }
+      if (hasStop) {
+        const stopState = hass.states[ents.stop];
+        const stopDisabled = !stopState || !active;
+        actions.push(`<button type="button" class="btn-action btn-stop" data-action="press" data-entity="${esc(ents.stop)}" ${stopDisabled ? "disabled" : ""}>
+          <ha-icon icon="mdi:stop"></ha-icon>
+          <span>${esc(L("stop"))}</span>
+        </button>`);
+      }
+      const startErrorKey =
+        this._startError &&
+        this._startError.entity === ents.start &&
+        (this._startError.key !== "start_remote_off" || remoteOff)
+          ? this._startError.key
+          : null;
+      controlsHTML = `<div class="controls">
+        ${modeHTML}
+        ${steppers.length ? `<div class="steppers">${steppers.join("")}</div>` : ""}
+        ${actions.length ? `<div class="actions">${actions.join("")}</div>` : ""}
+        ${startErrorKey ? `<div class="control-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(startErrorKey))}</span></div>` : ""}
+      </div>`;
+    }
+
+    return `<section class="cavity status-${statusKey}${active ? " is-active" : ""}">
+      <div class="cavity-head">
+        <span class="cavity-name">${esc(cavity.name)}</span>
+        <span class="status-pill"${statusMoreInfo}>
+          <ha-icon icon="${statusIcon}"></ha-icon>
+          <span>${esc(L(`status_${statusKey}`))}</span>
+        </span>
+      </div>
+      ${alarmHTML}
+      <div class="cavity-main">
+        <div class="gauge"${gaugeMoreInfo ? ` data-more-info="${esc(gaugeMoreInfo)}"` : ""}>
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="gauge-bg" cx="60" cy="60" r="${PROGRESS_RADIUS}"></circle>
+            <circle class="gauge-progress" cx="60" cy="60" r="${PROGRESS_RADIUS}" stroke-dasharray="${PROGRESS_CIRCUMFERENCE.toFixed(2)}" stroke-dashoffset="${hasProgress ? dashOffset : PROGRESS_CIRCUMFERENCE.toFixed(2)}"></circle>
+          </svg>
+          <div class="gauge-center">
+            <div class="gauge-temp">${esc(tempDisplay)}${tempDisplay !== "—" ? `<span class="unit">${esc(tempUnit)}</span>` : ""}</div>
+            <div class="gauge-label">${esc(L("actual"))}</div>
+          </div>
+        </div>
+        <div class="facts">${facts.join("")}</div>
+      </div>
+      ${chips.length ? `<div class="chips">${chips.join("")}</div>` : ""}
+      ${controlsHTML}
+    </section>`;
+  }
+
+  _buildSelect(entityId, translationKey, labelText, options = {}) {
+    const stateObj = this._hass.states[entityId] || null;
+    const rawState = stateObj ? stateObj.state : "";
+    const selectedRaw =
+      options.selectedValue !== undefined ? options.selectedValue : rawState;
+    const allOptions = Array.isArray(stateObj && stateObj.attributes && stateObj.attributes.options)
+      ? stateObj.attributes.options.slice()
+      : [];
+    const list = options.hideIdle
+      ? allOptions.filter((o) => {
+          const k = String(o).toLowerCase();
+          return k !== "no_operation" && k !== "nooperation";
+        })
+      : allOptions;
+    if (translationKey === "oven_mode" && options.hideIdle) {
+      list.sort((a, b) => this._modeOrderRank(a) - this._modeOrderRank(b));
+    }
+
+    const current = list.find((o) => o === selectedRaw);
+    const invalidRaw = ["", "unknown", "unavailable"].includes(selectedRaw);
+    let optsHTML = "";
+    if (options.includeNone) {
+      const noneSelected =
+        options.noneSelected === true || selectedRaw === NONE_OPTION;
+      optsHTML += `<option value="${NONE_OPTION}"${noneSelected ? " selected" : ""}>${esc(options.noneLabel || "")}</option>`;
+      if (!noneSelected && current === undefined && !invalidRaw) {
+        optsHTML += `<option value="${esc(selectedRaw)}" selected>${esc(this._displayOption(translationKey, selectedRaw))}</option>`;
+      }
+    } else if (current === undefined) {
+      if (rawState && !["", "unknown", "unavailable"].includes(rawState)) {
+        optsHTML += `<option value="${esc(rawState)}" selected>${esc(this._displayOption(translationKey, rawState))}</option>`;
+      } else if (options.placeholder) {
+        optsHTML += `<option value="" selected>${esc(options.placeholder)}</option>`;
+      }
+    }
+    const noneActive =
+      options.includeNone &&
+      (options.noneSelected === true || selectedRaw === NONE_OPTION);
+    optsHTML += list
+      .map(
+        (o) =>
+          `<option value="${esc(o)}"${o === current && !noneActive ? " selected" : ""}>${esc(this._displayOption(translationKey, o))}</option>`
+      )
+      .join("");
+
+    const disabled =
+      !stateObj || rawState === "unavailable" || options.disabled === true;
+    const helperAttrs = options.helperMode
+      ? ` data-helper-mode="${esc(options.helperMode)}" data-helper-temperature="${esc(options.helperTemperature || "")}" data-helper-time="${esc(options.helperTime || "")}"`
+      : "";
+    const draftAttrs = options.draftKey
+      ? ` data-draft="true" data-draft-key="${esc(options.draftKey)}"${options.setpointEntity ? ` data-setpoint-entity="${esc(options.setpointEntity)}"` : ""}${helperAttrs}`
+      : "";
+    return `<div class="field">
+      <label class="control-label">${esc(labelText)}</label>
+      <select class="mode-select" data-entity="${esc(entityId)}" data-translation-key="${esc(translationKey || "")}"${draftAttrs} aria-label="${esc(labelText)}"${disabled ? " disabled" : ""}>
+        ${optsHTML}
+      </select>
+    </div>`;
+  }
+
+  _stepperHTML(entityId, key, labelText, unitFallback, options = {}) {
+    const stateObj = this._hass.states[entityId] || null;
+    const attrs = (stateObj && stateObj.attributes) || {};
+    const num = this._parseNumeric(stateObj ? stateObj.state : null);
+    const unit = attrs.unit_of_measurement || unitFallback || "";
+    const step = this._defaultStep(key, attrs);
+    const locked = options.locked === true;
+    const displayValue =
+      options.displayValue !== undefined ? options.displayValue : null;
+    const placeholder = options.placeholder || "—";
+    const minAttr = Number.isFinite(Number(attrs.min)) && attrs.min !== null && attrs.min !== undefined
+      ? ` min="${esc(attrs.min)}"`
+      : "";
+    const maxAttr = Number.isFinite(Number(attrs.max)) && attrs.max !== null && attrs.max !== undefined
+      ? ` max="${esc(attrs.max)}"`
+      : "";
+    const disabled =
+      !stateObj || stateObj.state === "unavailable" || locked === true;
+    const inputValue =
+      displayValue !== null && displayValue !== undefined
+        ? String(displayValue)
+        : num === null
+          ? ""
+          : String(num);
+    const helperAttr = options.helperEntity
+      ? ` data-helper-entity="${esc(options.helperEntity)}"`
+      : "";
+    const draftAttrs = options.draftKey
+      ? ` data-draft="true" data-draft-key="${esc(options.draftKey)}"${helperAttr}`
+      : "";
+
+    return `<div class="field">
+      <label class="control-label">${esc(labelText)}</label>
+      <div class="stepper-box">
+        <button type="button" class="step-btn" data-action="step" data-entity="${esc(entityId)}" data-key="${key}" data-dir="-1"${draftAttrs} aria-label="${esc(labelText)} −"${disabled ? " disabled" : ""}>
+          <ha-icon icon="mdi:minus"></ha-icon>
+        </button>
+        <div class="stepper-value">
+          <input class="stepper-input" type="number" inputmode="decimal" data-number-entity="${esc(entityId)}" data-key="${key}"${draftAttrs} value="${inputValue}" placeholder="${esc(placeholder)}" step="${step}"${minAttr}${maxAttr}${disabled ? " disabled" : ""} aria-label="${esc(labelText)}">
+          <span class="stepper-unit">${esc(unit)}</span>
+        </div>
+        <button type="button" class="step-btn" data-action="step" data-entity="${esc(entityId)}" data-key="${key}" data-dir="1"${draftAttrs} aria-label="${esc(labelText)} +"${disabled ? " disabled" : ""}>
+          <ha-icon icon="mdi:plus"></ha-icon>
+        </button>
+      </div>
+    </div>`;
+  }
+
+  _draftKey(ents) {
+    return `${ents.oven_mode || ""}|${ents.oven_setpoint || ""}|${ents.cook_time || ""}`;
+  }
+
+  _setDraftMode(draftKey, mode) {
+    if (!draftKey) return;
+    if (!mode || mode === NONE_OPTION) {
+      this._drafts.delete(draftKey);
+      return;
+    }
+    const current = this._drafts.get(draftKey);
+    if (current && current.mode === mode) return;
+    this._drafts.set(draftKey, { mode, setpoint: null, cookTime: null });
+  }
+
+  _setDraftNumber(draftKey, field, value) {
+    const draft = this._drafts.get(draftKey);
+    if (!draft || !draft.mode) return;
+    draft[field] = value;
+    this._drafts.set(draftKey, draft);
+  }
+
+  _parseModeSpecs(entries) {
+    const toNumber = (value) => {
+      if (value === null || value === undefined) return null;
+      const text = String(value).trim();
+      if (!text || text === "NotSupported") return null;
+      const num = Number(text);
+      return Number.isFinite(num) ? num : null;
+    };
+    const toMinutes = (value) => {
+      if (value === null || value === undefined) return null;
+      const text = String(value).trim();
+      if (!text || text === "NotSupported") return null;
+      const parts = text.split(":").map(Number);
+      if (parts.some((n) => !Number.isFinite(n))) return null;
+      if (parts.length === 3) {
+        return Math.round(parts[0] * 60 + parts[1] + parts[2] / 60);
+      }
+      if (parts.length === 2) return Math.round(parts[0] * 60 + parts[1]);
+      return null;
+    };
+    const out = {};
+    for (const entry of entries) {
+      if (!entry || typeof entry !== "object" || !entry.mode) continue;
+      out[entry.mode] = {
+        tempC: toNumber(entry.tempDefaultC),
+        tempF: toNumber(entry.tempDefaultF),
+        minutes: toMinutes(entry.timeDefault),
+      };
+    }
+    return out;
+  }
+
+  async _fetchModeSpecs(entityId) {
+    if (!this._hass || typeof this._hass.callService !== "function") return null;
+    const deviceId = await this._resolveDeviceId(entityId);
+    if (!deviceId) return null;
+    try {
+      const result = await this._hass.callService(
+        "localthings",
+        "read_resource",
+        { device_id: deviceId },
+        undefined,
+        false,
+        true
+      );
+      const payload = result && result.response ? result.response : result;
+      const resources = payload && payload.resources;
+      if (!resources) return null;
+      let modeRep = resources["/mode/vs/0"] || null;
+      if (!modeRep) {
+        const match = Object.entries(resources).find(
+          ([href, rep]) =>
+            typeof href === "string" &&
+            href.includes("/mode/vs/") &&
+            rep &&
+            rep["x.com.samsung.da.modeSpec"]
+        );
+        modeRep = match ? match[1] : null;
+      }
+      const rawSpec = modeRep && modeRep["x.com.samsung.da.modeSpec"];
+      if (!rawSpec) return null;
+      const entries = typeof rawSpec === "string" ? JSON.parse(rawSpec) : rawSpec;
+      if (!Array.isArray(entries)) return null;
+      return this._parseModeSpecs(entries);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  _modeDefaultsForUnit(specs, mode, unit) {
+    if (!specs || !mode) return null;
+    const blank = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    let defaults = specs[mode];
+    if (!defaults) {
+      const normalized = blank(mode);
+      const matchKey = Object.keys(specs).find((key) => blank(key) === normalized);
+      if (matchKey) defaults = specs[matchKey];
+    }
+    if (!defaults) return null;
+    let temp = /F/i.test(unit) ? defaults.tempF : defaults.tempC;
+    if (typeof temp !== "number") {
+      if (/F/i.test(unit) && typeof defaults.tempC === "number") {
+        temp = Math.round((defaults.tempC * 9) / 5 + 32);
+      } else if (!/F/i.test(unit) && typeof defaults.tempF === "number") {
+        temp = Math.round(((defaults.tempF - 32) * 5) / 9);
+      }
+    }
+    return {
+      temperature: typeof temp === "number" ? temp : null,
+      minutes: typeof defaults.minutes === "number" ? defaults.minutes : null,
+    };
+  }
+
+  async _getModeDefaults(entityId, mode, setpointEntity) {
+    if (!mode || mode === NONE_OPTION) return null;
+    let specs = this._modeSpecs.get(entityId);
+    if (!specs) {
+      const fetched = await this._fetchModeSpecs(entityId);
+      specs = fetched || {};
+      this._modeSpecs.set(entityId, specs);
+    }
+    const spState =
+      setpointEntity && this._hass ? this._hass.states[setpointEntity] : null;
+    const unit =
+      (spState && spState.attributes && spState.attributes.unit_of_measurement) || "";
+    return this._modeDefaultsForUnit(specs, mode, unit);
+  }
+
+  async _loadModeDefaults(entityId, draftKey, mode) {
+    if (!draftKey || !mode || mode === NONE_OPTION) return;
+    const setpointEntity = String(draftKey).split("|")[1] || "";
+    const defaults = await this._getModeDefaults(entityId, mode, setpointEntity);
+    if (!defaults) return;
+    const draft = this._drafts.get(draftKey);
+    if (!draft || draft.mode !== mode) return;
+    let changed = false;
+    if (draft.setpoint === null && typeof defaults.temperature === "number") {
+      draft.setpoint = defaults.temperature;
+      changed = true;
+    }
+    if (draft.cookTime === null && typeof defaults.minutes === "number") {
+      draft.cookTime = defaults.minutes;
+      changed = true;
+    }
+    if (changed) {
+      this._drafts.set(draftKey, draft);
+      this._lastSignature = null;
+      this._render();
+    }
+  }
+
+  _readSharedDraft(draftConfig) {
+    if (!draftConfig || !draftConfig.mode || !this._hass) return null;
+    const modeState = this._hass.states[draftConfig.mode] || null;
+    const rawMode = modeState ? String(modeState.state || "").trim() : "";
+    const lowerMode = rawMode.toLowerCase();
+    if (
+      !rawMode ||
+      ["unknown", "unavailable", "nooperation", "no_operation"].includes(lowerMode)
+    ) {
+      return null;
+    }
+    const spState = draftConfig.temperature
+      ? this._hass.states[draftConfig.temperature] || null
+      : null;
+    const timeState = draftConfig.time
+      ? this._hass.states[draftConfig.time] || null
+      : null;
+    const sp = this._parseNumeric(spState ? spState.state : null);
+    const mins = this._parseNumeric(timeState ? timeState.state : null);
+    return {
+      mode: rawMode,
+      setpoint: sp !== null && sp > 0 ? sp : null,
+      cookTime: mins !== null && mins > 0 ? mins : null,
+    };
+  }
+
+  _callHelperValue(entityId, value) {
+    if (!entityId) return Promise.resolve();
+    const domain = String(entityId).split(".")[0];
+    if (!["input_text", "input_select", "input_number"].includes(domain)) {
+      return Promise.reject(new Error(`OvenCard: unsupported draft helper ${entityId}`));
+    }
+    return this._callService(domain, "set_value", { entity_id: entityId, value });
+  }
+
+  _writeSharedDraft(draftConfig, mode, temperature, minutes) {
+    if (!draftConfig) return Promise.resolve();
+    const tempValue = typeof temperature === "number" ? temperature : 0;
+    const timeValue = typeof minutes === "number" ? minutes : 0;
+    const writes = [];
+    if (draftConfig.mode) {
+      writes.push(this._callHelperValue(draftConfig.mode, mode || ""));
+    }
+    if (draftConfig.temperature) {
+      writes.push(this._callHelperValue(draftConfig.temperature, tempValue));
+    }
+    if (draftConfig.time) {
+      writes.push(this._callHelperValue(draftConfig.time, timeValue));
+    }
+    return Promise.all(writes.map((p) => p.catch(() => {})));
+  }
+
+  async _applySharedModeChange(entityId, dataset, value) {
+    const draftKey = dataset.draftKey || "";
+    const draftConfig = {
+      mode: dataset.helperMode || "",
+      temperature: dataset.helperTemperature || "",
+      time: dataset.helperTime || "",
+    };
+    if (!draftConfig.mode) return;
+    const token = (this._sharedDraftTokens.get(draftKey) || 0) + 1;
+    this._sharedDraftTokens.set(draftKey, token);
+    this._startError = null;
+    const modeValue = value === NONE_OPTION ? "" : value;
+    if (!modeValue) {
+      await this._writeSharedDraft(draftConfig, "", 0, 0);
+      return;
+    }
+    const defaults = await this._getModeDefaults(
+      entityId,
+      modeValue,
+      dataset.setpointEntity || ""
+    );
+    if (this._sharedDraftTokens.get(draftKey) !== token) return;
+    const temp =
+      defaults && typeof defaults.temperature === "number"
+        ? defaults.temperature
+        : 0;
+    const mins =
+      defaults && typeof defaults.minutes === "number" ? defaults.minutes : 0;
+    await this._writeSharedDraft(draftConfig, modeValue, temp, mins);
+  }
+
+  _stepSharedNumber(draftKey, entityId, helperEntity, key, dir) {
+    if (!helperEntity) return;
+    const stateObj = this._hass && this._hass.states[entityId];
+    const attrs = (stateObj && stateObj.attributes) || {};
+    const step = this._defaultStep(key, attrs);
+    const helperObj = this._hass && this._hass.states[helperEntity];
+    const rawCurrent = this._parseNumeric(helperObj ? helperObj.state : null);
+    const current = rawCurrent !== null && rawCurrent > 0 ? rawCurrent : null;
+    let next;
+    if (current === null) {
+      next = this._clampAndAlign(this._fallbackValue(key, attrs), attrs, key, step);
+    } else {
+      next = this._clampAndAlign(current + Number(dir) * step, attrs, key, step);
+    }
+    if (current !== null && next === current) return;
+    this._startError = null;
+    this._callHelperValue(helperEntity, next).catch(() => {});
+  }
+
+  _parseNumeric(value) {
+    if (value === null || value === undefined) return null;
+    const text = String(value).trim();
+    if (text === "" || text === "unknown" || text === "unavailable") return null;
+    const num = Number(text);
+    return Number.isFinite(num) ? num : null;
+  }
+
+  _formatNumber(num) {
+    try {
+      return new Intl.NumberFormat(this._lang(), { maximumFractionDigits: 0 }).format(num);
+    } catch (err) {
+      return String(num);
+    }
+  }
+
+  _formatDuration(minutes) {
+    const total = Math.round(Number(minutes));
+    if (!Number.isFinite(total) || total < 0) return "—";
+    const minLabel = t(this._hass, "minutes_short");
+    const hourLabel = t(this._hass, "hours_short");
+    if (total < 60) return `${total} ${minLabel}`;
+    const hours = Math.floor(total / 60);
+    const mins = total % 60;
+    return mins
+      ? `${hours} ${hourLabel} ${String(mins).padStart(2, "0")} ${minLabel}`
+      : `${hours} ${hourLabel}`;
+  }
+
+  _formatFinishTime(raw) {
+    if (!raw || raw === "unknown" || raw === "unavailable") return null;
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return null;
+    const lang = this._lang();
+    try {
+      const time = new Intl.DateTimeFormat(lang, {
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(date);
+      const now = new Date();
+      if (date.toDateString() === now.toDateString()) return time;
+      const day = new Intl.DateTimeFormat(lang, {
+        weekday: "short",
+        day: "numeric",
+        month: "numeric",
+      }).format(date);
+      return `${day} ${time}`;
+    } catch (err) {
+      return date.toLocaleTimeString();
+    }
+  }
+
+  _modeOrderRank(value) {
+    const snake = String(value || "")
+      .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+      .replace(/[\s-]+/g, "_")
+      .toLowerCase();
+    const base = snake.replace(/^(upper|lower)_?/, "");
+    const idx = MODE_ORDER.indexOf(base);
+    return idx === -1 ? MODE_ORDER.length : idx;
+  }
+
+  _displayOption(translationKey, value) {
+    if (value === null || value === undefined) return "";
+    const raw = String(value);
+    const snake = raw
+      .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+      .replace(/[\s-]+/g, "_")
+      .toLowerCase();
+    if (translationKey === "oven_mode") {
+      const sideMatch = raw.match(/^(upper|lower)[\s_-]*(.+)$/i);
+      if (sideMatch) {
+        const sideKey = sideMatch[1].toLowerCase();
+        const restSnake = sideMatch[2]
+          .trim()
+          .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+          .replace(/[\s-]+/g, "_")
+          .toLowerCase();
+        const sideSpecific = tOptional(
+          this._hass,
+          `mode_${sideKey}_${restSnake}`
+        );
+        if (sideSpecific) return sideSpecific;
+        const base = tOptional(this._hass, `mode_${restSnake}`);
+        if (base) return base;
+      } else {
+        const own = tOptional(this._hass, `mode_${snake}`);
+        if (own) return own;
+      }
+    }
+    if (translationKey) {
+      try {
+        const loc = this._hass && typeof this._hass.localize === "function"
+          ? this._hass.localize.bind(this._hass)
+          : null;
+        if (loc) {
+          for (const candidate of [raw, raw.toLowerCase(), snake]) {
+            const localized = loc(
+              `component.localthings.entity.select.${translationKey}.state.${candidate}`
+            );
+            if (localized) return localized;
+          }
+        }
+      } catch (err) {
+        // fall through to prettified value
+      }
+    }
+    const text = raw
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .replace(/_/g, " ")
+      .trim();
+    return text.replace(/^./, (c) => c.toUpperCase());
+  }
+
+  _defaultStep(key, attrs) {
+    const config = this._config || {};
+    if (key === "cook_time") {
+      const configured = Number(config.time_step);
+      if (Number.isFinite(configured) && configured > 0) return configured;
+      return 5;
+    }
+    if (key === "oven_setpoint") {
+      const configured = Number(config.setpoint_step);
+      if (Number.isFinite(configured) && configured > 0) return configured;
+      const attrStep = Number(attrs.step);
+      return Number.isFinite(attrStep) && attrStep > 0 ? attrStep : 5;
+    }
+    const attrStep = Number(attrs.step);
+    return Number.isFinite(attrStep) && attrStep > 0 ? attrStep : 1;
+  }
+
+  _fallbackValue(key, attrs) {
+    if (key === "oven_setpoint") {
+      const unit = String(attrs.unit_of_measurement || "");
+      return /F/i.test(unit) ? 350 : 180;
+    }
+    if (key === "cook_time") return 30;
+    const min = Number(attrs.min);
+    return Number.isFinite(min) ? min : 0;
+  }
+
+  _clampAndAlign(value, attrs, key, step) {
+    let min = Number(attrs.min);
+    let max = Number(attrs.max);
+    if (attrs.min === null || attrs.min === undefined || !Number.isFinite(min)) {
+      min = -Infinity;
+    }
+    if (attrs.max === null || attrs.max === undefined || !Number.isFinite(max)) {
+      max = Infinity;
+    }
+    let result = Number(value);
+    if (!Number.isFinite(result)) result = this._fallbackValue(key, attrs);
+    result = Math.max(min, Math.min(max, result));
+    const base = Number.isFinite(min) ? min : 0;
+    const s = step > 0 ? step : 1;
+    result = base + Math.round((result - base) / s) * s;
+    result = Math.round(result * 1000) / 1000;
+    return Math.max(min, Math.min(max, result));
+  }
+
+  _callService(domain, service, data) {
+    if (!this._hass || typeof this._hass.callService !== "function") {
+      return Promise.reject(new Error("Home Assistant is not ready"));
+    }
+    return Promise.resolve(this._hass.callService(domain, service, data)).catch((err) => {
+      console.error("OvenCard: service call failed", `${domain}.${service}`, data, err);
+      this._lastSignature = null;
+      this._render();
+      throw err;
+    });
+  }
+
+  _toggle(entityId) {
+    const stateObj = this._hass && this._hass.states[entityId];
+    const on = !!stateObj && stateObj.state === "on";
+    return this._callService("switch", on ? "turn_off" : "turn_on", {
+      entity_id: entityId,
+    }).catch(() => {});
+  }
+
+  _press(entityId) {
+    return this._callService("button", "press", { entity_id: entityId }).catch(() => {});
+  }
+
+  _hasStartCookingService() {
+    const services = this._hass && this._hass.services;
+    if (!services) return false;
+    return !!(services.localthings && services.localthings.start_cooking);
+  }
+
+  async _resolveDeviceId(entityId) {
+    if (!entityId) return null;
+    if (this._deviceIdCache.has(entityId)) return this._deviceIdCache.get(entityId);
+    const display = this._hass && this._hass.entities && this._hass.entities[entityId];
+    if (display && display.device_id) {
+      this._deviceIdCache.set(entityId, display.device_id);
+      return display.device_id;
+    }
+    if (!this._hass || typeof this._hass.callWS !== "function") return null;
+    const entry = await this._hass.callWS({
+      type: "config/entity_registry/get",
+      entity_id: entityId,
+    });
+    const deviceId = entry && entry.device_id ? entry.device_id : null;
+    if (deviceId) this._deviceIdCache.set(entityId, deviceId);
+    return deviceId;
+  }
+
+  async _startWithCookingService(entityId, draft) {
+    const deviceId = await this._resolveDeviceId(entityId);
+    if (!deviceId) {
+      throw new Error("OvenCard: no device_id found for start entity");
+    }
+    const data = { device_id: deviceId, mode: draft.mode };
+    if (typeof draft.setpoint === "number") data.temperature = draft.setpoint;
+    if (typeof draft.cookTime === "number") {
+      data.duration = Math.round(draft.cookTime * 60);
+    }
+    return this._callService("localthings", "start_cooking", data);
+  }
+
+  async _startLegacy(dataset, draft, entityId) {
+    if (dataset.modeEntity) {
+      await this._callService("select", "select_option", {
+        entity_id: dataset.modeEntity,
+        option: draft.mode,
+      });
+    }
+    if (dataset.setpointEntity && typeof draft.setpoint === "number") {
+      await this._callService("number", "set_value", {
+        entity_id: dataset.setpointEntity,
+        value: draft.setpoint,
+      });
+    }
+    if (dataset.timeEntity && typeof draft.cookTime === "number") {
+      await this._callService("number", "set_value", {
+        entity_id: dataset.timeEntity,
+        value: draft.cookTime,
+      });
+    }
+    return this._callService("button", "press", { entity_id: entityId });
+  }
+
+  _startCook(entityId, dataset = {}) {
+    if (!this._hass) return Promise.resolve();
+    const draftKey = dataset.draftKey || "";
+    const helperMode = dataset.helperMode || "";
+    const draft = helperMode
+      ? this._readSharedDraft({
+          mode: helperMode,
+          temperature: dataset.helperTemperature || "",
+          time: dataset.helperTime || "",
+        })
+      : draftKey
+        ? this._drafts.get(draftKey)
+        : null;
+    if (!draft || !draft.mode) return Promise.resolve();
+    if (this._startingKeys.has(draftKey)) return Promise.resolve();
+    this._startingKeys.add(draftKey);
+    const hadError = !!this._startError;
+    this._startError = null;
+    if (hadError) {
+      this._lastSignature = null;
+      this._render();
+    }
+    const run = this._hasStartCookingService()
+      ? this._startWithCookingService(entityId, draft)
+      : this._startLegacy(dataset, draft, entityId);
+    return run
+      .catch(() => {
+        const { shared } = this._resolveState();
+        const remoteId = shared && shared.remote_control;
+        const remoteObj = remoteId ? this._hass.states[remoteId] : null;
+        const key =
+          remoteObj && remoteObj.state === "off"
+            ? "start_remote_off"
+            : "start_failed";
+        this._startError = { entity: entityId, key };
+        this._lastSignature = null;
+        this._render();
+      })
+      .finally(() => {
+        this._startingKeys.delete(draftKey);
+      });
+  }
+
+  _stepDraftNumber(draftKey, entityId, key, dir) {
+    const draft = this._drafts.get(draftKey);
+    if (!draft || !draft.mode) return;
+    const field =
+      key === "oven_setpoint"
+        ? "setpoint"
+        : key === "cook_time"
+          ? "cookTime"
+          : null;
+    if (!field) return;
+    const stateObj = this._hass && this._hass.states[entityId];
+    const attrs = (stateObj && stateObj.attributes) || {};
+    const step = this._defaultStep(key, attrs);
+    const current = typeof draft[field] === "number" ? draft[field] : null;
+    let next;
+    if (current === null) {
+      next = this._clampAndAlign(this._fallbackValue(key, attrs), attrs, key, step);
+    } else {
+      next = this._clampAndAlign(
+        current + Number(dir) * step,
+        attrs,
+        key,
+        step
+      );
+    }
+    if (current !== null && next === current) return;
+    draft[field] = next;
+    this._drafts.set(draftKey, draft);
+    this._startError = null;
+    this._lastSignature = null;
+    this._render();
+  }
+
+  _stepNumber(entityId, key, dir) {
+    const stateObj = this._hass && this._hass.states[entityId];
+    const attrs = (stateObj && stateObj.attributes) || {};
+    const step = this._defaultStep(key, attrs);
+    const current = this._parseNumeric(stateObj ? stateObj.state : null);
+    let next;
+    if (current === null) {
+      next = this._clampAndAlign(this._fallbackValue(key, attrs), attrs, key, step);
+    } else {
+      next = this._clampAndAlign(
+        current + Number(dir) * step,
+        attrs,
+        key,
+        step
+      );
+    }
+    if (current !== null && next === current) return Promise.resolve();
+    return this._callService("number", "set_value", {
+      entity_id: entityId,
+      value: next,
+    }).catch(() => {});
+  }
+
+  _onClick(e) {
+    const target = e.target;
+    if (!target || typeof target.closest !== "function") return;
+
+    const actionEl = target.closest("[data-action]");
+    if (actionEl) {
+      if (actionEl.disabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const action = actionEl.dataset.action;
+      if (action === "step") {
+        if (actionEl.dataset.draft === "true") {
+          if (actionEl.dataset.helperEntity) {
+            this._stepSharedNumber(
+              actionEl.dataset.draftKey,
+              actionEl.dataset.entity,
+              actionEl.dataset.helperEntity,
+              actionEl.dataset.key,
+              actionEl.dataset.dir
+            );
+          } else {
+            this._stepDraftNumber(
+              actionEl.dataset.draftKey,
+              actionEl.dataset.entity,
+              actionEl.dataset.key,
+              actionEl.dataset.dir
+            );
+          }
+        } else {
+          this._stepNumber(
+            actionEl.dataset.entity,
+            actionEl.dataset.key,
+            actionEl.dataset.dir
+          );
+        }
+      } else if (action === "toggle") {
+        this._toggle(actionEl.dataset.entity);
+      } else if (action === "start") {
+        this._startCook(actionEl.dataset.entity, actionEl.dataset);
+      } else if (action === "press") {
+        this._press(actionEl.dataset.entity);
+      }
+      return;
+    }
+
+    const infoEl = target.closest("[data-more-info]");
+    if (infoEl) {
+      const entityId = infoEl.dataset.moreInfo;
+      if (entityId && this._hass && this._hass.states && this._hass.states[entityId]) {
+        this.dispatchEvent(
+          new CustomEvent("hass-more-info", {
+            detail: { entityId },
+            bubbles: true,
+            composed: true,
+          })
+        );
+      }
+    }
+  }
+
+  _onChange(e) {
+    const el = e.target;
+    if (!el || !el.dataset) return;
+
+    if (el.classList && el.classList.contains("mode-select")) {
+      const entityId = el.dataset.entity;
+      const value = el.value;
+      if (!entityId || value === "") return;
+      if (el.dataset.draft === "true") {
+        if (el.dataset.helperMode) {
+          this._applySharedModeChange(entityId, el.dataset, value);
+          return;
+        }
+        const draftKey = el.dataset.draftKey;
+        this._setDraftMode(draftKey, value);
+        this._startError = null;
+        this._lastSignature = null;
+        this._render();
+        if (value !== NONE_OPTION) {
+          this._loadModeDefaults(entityId, draftKey, value);
+        }
+        return;
+      }
+      if (value === NONE_OPTION) return;
+      this._startError = null;
+      this._callService("select", "select_option", {
+        entity_id: entityId,
+        option: value,
+      }).catch(() => {});
+      return;
+    }
+
+    if (el.classList && el.classList.contains("stepper-input")) {
+      const entityId = el.dataset.numberEntity;
+      const key = el.dataset.key;
+      if (!entityId) return;
+      this._startError = null;
+      if (el.dataset.draft === "true") {
+        const helperEntity = el.dataset.helperEntity || "";
+        if (helperEntity) {
+          const raw = el.value;
+          let helperValue = 0;
+          if (raw !== "" && Number.isFinite(Number(raw))) {
+            const stateObj = this._hass && this._hass.states[entityId];
+            const attrs = (stateObj && stateObj.attributes) || {};
+            const step = this._defaultStep(key, attrs);
+            helperValue = this._clampAndAlign(Number(raw), attrs, key, step);
+          }
+          this._callHelperValue(helperEntity, helperValue).catch(() => {});
+          return;
+        }
+        const draftKey = el.dataset.draftKey;
+        const draft = this._drafts.get(draftKey);
+        const field =
+          key === "oven_setpoint"
+            ? "setpoint"
+            : key === "cook_time"
+              ? "cookTime"
+              : null;
+        if (!draft || !draft.mode || !field) {
+          this._lastSignature = null;
+          this._render();
+          return;
+        }
+        const raw = el.value;
+        if (raw === "" || !Number.isFinite(Number(raw))) {
+          draft[field] = null;
+        } else {
+          const stateObj = this._hass && this._hass.states[entityId];
+          const attrs = (stateObj && stateObj.attributes) || {};
+          const step = this._defaultStep(key, attrs);
+          draft[field] = this._clampAndAlign(Number(raw), attrs, key, step);
+        }
+        this._drafts.set(draftKey, draft);
+        this._lastSignature = null;
+        this._render();
+        return;
+      }
+      const raw = el.value;
+      if (raw === "" || !Number.isFinite(Number(raw))) {
+        this._lastSignature = null;
+        this._render();
+        return;
+      }
+      const stateObj = this._hass && this._hass.states[entityId];
+      const attrs = (stateObj && stateObj.attributes) || {};
+      const step = this._defaultStep(key, attrs);
+      const value = this._clampAndAlign(Number(raw), attrs, key, step);
+      if (stateObj && this._parseNumeric(stateObj.state) === value) {
+        this._lastSignature = null;
+        this._render();
+        return;
+      }
+      this._callService("number", "set_value", {
+        entity_id: entityId,
+        value,
+      }).catch(() => {});
+    }
+  }
+
+  _onKeydown(e) {
+    const target = e.target;
+    if (
+      e.key === "Enter" &&
+      target &&
+      target.classList &&
+      target.classList.contains("stepper-input")
+    ) {
+      e.preventDefault();
+      target.blur();
+    }
+  }
+}
+
+if (!customElements.get("oven-card")) {
+  customElements.define("oven-card", OvenCard);
+}
+
+window.customCards = window.customCards || [];
+if (!window.customCards.some((card) => card.type === "oven-card")) {
+  window.customCards.push({
+    type: "oven-card",
+    name: "Oven Card",
+    description:
+      "Monitor and control LocalThings Samsung ovens (single or dual cavity)",
+    preview: true,
+  });
+}

@@ -1,0 +1,206 @@
+# Oven Card
+
+A custom [Home Assistant](https://www.home-assistant.io/) Lovelace card to monitor and control Samsung ovens integrated through the [LocalThings](https://github.com/mbillow/localthings) integration (formerly SmartThings). It supports single-cavity ovens and dual-cavity ovens with independent upper and lower cavities.
+
+## Features
+
+- **One or two cavities**: automatic detection from LocalThings entities, or explicitly configured in YAML / visual editor.
+- **Shared oven section**: door, divider, child lock, water tank, remote control, lamp, fast preheat, natural steam, sound, energy saving, ambient light (and its color) and diagnosis are shown once above the cavities. Door, divider, remote control and the concise "Lock" / "Bloqueo" chip are grouped in the status row; the lock shows a closed green padlock when engaged and an open red padlock when released. Note that LocalThings reports `child_lock` as `off` when the oven is locked and `on` when it is released, and the card maps it accordingly.
+- **Per-cavity status**: idle, ready, preheating, cooking, paused, finished and unavailable. Shows alarm code and food probe chips when available.
+- **Running at a glance**: an active cavity gets a tinted background, coloured top edge and pulsing status icon.
+- **Temperature gauge**: current temperature and progress ring, selected target temperature, progress bar, remaining/operation time and estimated finish time.
+- **Cooking controls**: cooking mode, temperature, cook time, Start and Stop. While idle, selections are a local draft that is only sent when Start is pressed; choosing a mode fills in the mode's default temperature and time from LocalThings' modeSpec when available, falling back to "Auto" (LocalThings default) otherwise. Settings stay editable while remote control is off, and if LocalThings rejects Start because Smart Control is off the card shows a clear message.
+- **No selection**: "No selection" / "Sin elección" is the default state of every idle cavity in every browser and device: no mode, 0 temperature, 0 cook time and Start disabled. A mode must be chosen explicitly on that device before Start becomes available.
+- **Shared multi-device draft (optional)**: with three Home Assistant helpers per cavity (`input_text` for the mode and two `input_number` helpers for temperature and time), idle selections sync across cards, views, mobile apps and browsers. "No selection" clears those helpers for every device. Without helpers, drafts stay local to each card instance as before.
+- **Glance mode (optional)**: a switch in the visual editor (`glance_mode: true` in YAML) keeps the header and shared oven section (door, divider, remote control, lock, lamp, sound, ambient light, etc.) and renders only cavities that are currently running (preheating, cooking or paused). While no cavity is running, only lamp, sound and ambient light controls remain visible; the rest of the common controls (fast preheat, natural steam, energy saving, diagnosis) appear again as soon as a cavity starts. Useful for overview dashboards that should only show the oven when it is on.
+- **Clock**: Home Assistant time is shown in the top-right corner along with the sync-clock button and its last-pressed time.
+- **Visual editor**: cavity count, name, entity prefix suggestions from detected LocalThings prefixes, optional extra controls toggle, shared entities and per-cavity entity overrides.
+- **Multi-language UI**: English, Spanish and Catalan, including cooking-mode names (Bake, Convection, Air fry, etc.) translated inside the card. `Upper...` / `Lower...` prefixed tokens use the same concise SmartThings-style label without repeating the cavity (for example `UpperConvection` → "Convección", `UpperTopConvection` → "Máximo calor + Convección", `LowerBottomConvection` / `LowerTopConvection` → "Calor inferior + Convección"). Mode options are sorted in the oven panel's usual order.
+
+## Installation
+
+### HACS (custom repository)
+
+1. Add this repository as a custom repository of type **Dashboard** in HACS.
+2. Install **Oven Card**.
+3. Add the resource `/hacsfiles/oven-card/oven-card.js` (JavaScript module) if HACS does not add it automatically, then reload Home Assistant.
+
+### Manual
+
+1. Copy `dist/oven-card.js` (and optionally `dist/oven-card-editor.js`) to `config/www/oven-card/`.
+2. Add `/local/oven-card/oven-card.js` as a JavaScript module resource and reload Home Assistant.
+
+The editor is bundled inside `oven-card.js`, so no extra resource is required.
+
+## Configuration
+
+### Minimal configuration (automatic detection)
+
+```yaml
+type: custom:oven-card
+title: Horno
+```
+
+With this configuration the card scans `hass.states` for LocalThings oven entities and creates one section per detected prefix (for example `horno_superior` and `horno_inferior`). Controls whose entities do not exist are hidden.
+
+### Explicit dual-cavity configuration
+
+```yaml
+type: custom:oven-card
+title: Horno
+show_extras: true
+cavities:
+  - name: Horno superior
+    prefix: horno_superior
+  - name: Horno inferior
+    prefix: horno_inferior
+```
+
+Entity IDs are resolved as `<domain>.<prefix>_<localized suffix>`. Suffixes for Spanish and English LocalThings translations are supported, including aliases such as `control_inteligente` and `energia`.
+
+### Entity overrides
+
+Any entity can be forced or hidden. An empty string hides a detected entity while keeping the rest of automatic detection.
+
+Oven-wide entities are configured at the top level under `entities`; per-cavity entities are configured under each cavity under `cavities[].entities`:
+
+```yaml
+type: custom:oven-card
+title: Horno
+entities:                       # shared by the whole oven
+  door: binary_sensor.puerta_horno
+  lamp: switch.lampara_horno
+  sound: ""                     # hide sound control
+cavities:
+  - name: Horno superior
+    prefix: horno_superior
+    entities:
+      oven_mode: select.modo_superior
+  - name: Horno inferior
+    prefix: horno_inferior
+    entities:
+      oven_setpoint: number.punto_de_ajuste_inferior
+```
+
+Shared keys: `door`, `divider`, `remote_control`, `child_lock`, `reservoir_open`, `lamp`, `fast_preheat`, `natural_steam`, `sound`, `energy_saving`, `ambient_light`, `ambient_light_color`, `sync_clock`, `diagnosis_start`.
+
+Per-cavity keys: `machine_state`, `cycle_active`, `oven_state`, `oven_mode`, `oven_setpoint`, `cook_time`, `current_temp`, `progress`, `operation_time`, `finish_time`, `start`, `stop`, `alarm_code`, `probe_temp`, `probe_target`, `probe_setpoint`.
+
+Shared entities are auto-detected from the first cavity prefix that has them (usually the upper/main device). For backward compatibility, shared overrides placed inside a cavity are still honoured until you move them to the top-level `entities` map.
+
+### Shared multi-device draft (optional)
+
+By default, idle selections are a local draft of each card instance. To share them across cards, views, mobile devices and browsers, create Home Assistant helpers and point each cavity at them.
+
+Helpers must be created once in Home Assistant (for example in `configuration.yaml`, then reload helpers):
+
+```yaml
+input_text:
+  horno_superior_modo:
+    name: Horno superior modo
+    max: 64
+  horno_inferior_modo:
+    name: Horno inferior modo
+    max: 64
+
+input_number:
+  horno_superior_temperatura:
+    name: Horno superior temperatura
+    min: 0
+    max: 300
+    step: 5
+    unit_of_measurement: "°C"
+  horno_superior_tiempo:
+    name: Horno superior tiempo
+    min: 0
+    max: 1439
+    step: 5
+    unit_of_measurement: min
+  horno_inferior_temperatura:
+    name: Horno inferior temperatura
+    min: 0
+    max: 300
+    step: 5
+    unit_of_measurement: "°C"
+  horno_inferior_tiempo:
+    name: Horno inferior tiempo
+    min: 0
+    max: 1439
+    step: 5
+    unit_of_measurement: min
+```
+
+Then configure the `draft` block in each cavity:
+
+```yaml
+type: custom:oven-card
+title: Horno
+cavities:
+  - name: Horno superior
+    prefix: horno_superior
+    draft:
+      mode: input_text.horno_superior_modo
+      temperature: input_number.horno_superior_temperatura
+      time: input_number.horno_superior_tiempo
+  - name: Horno inferior
+    prefix: horno_inferior
+    draft:
+      mode: input_text.horno_inferior_modo
+      temperature: input_number.horno_inferior_temperatura
+      time: input_number.horno_inferior_tiempo
+```
+
+Notes:
+
+- All three helpers are required for a cavity to use the shared draft. If `draft` is omitted (or incomplete), that cavity keeps the local per-card draft behavior.
+- The mode helper stores the LocalThings mode token (for example `UpperConvection`) or an empty string for "No selection".
+- Temperature and time helpers use `0` as "Auto / not set" when a mode is selected, and `0` as the cleared value when no mode is selected. That is why their minimum must be `0` (or lower).
+- The same helpers can be configured in the visual editor under **Shared draft (multi-device)** inside each cavity.
+
+### Options
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `title` | string | `OVEN` / `HORNO` | Card header title. |
+| `entities` | object | auto-detected | Top-level overrides for oven-wide (shared) entities. Empty string hides one. |
+| `cavities` | list | auto-detected | Up to two cavity definitions with `name`, `prefix`, per-cavity `entities` overrides and an optional `draft` block (`mode`, `temperature`, `time` helper entity IDs). |
+| `show_extras` | boolean | `true` | Show optional controls such as lamp, sound or energy saving in the shared section. |
+| `glance_mode` | boolean | `false` | Glance/overview mode: always show header and shared section, but render only cavities that are running (preheating, cooking or paused). Can be toggled in the visual editor. |
+| `setpoint_step` | number | entity `step` or 5 | Step used by the setpoint stepper. |
+| `time_step` | number | 5 | Step used by the cook time stepper, in minutes. |
+
+## Behaviour notes
+
+- **Remote control**: LocalThings reports a single oven-wide Smart Control (`remote_control`) binary sensor, shown as a concise "Remote control" / "Control remoto" status chip in the shared section. The chip is green when remote control is on and orange when off (off is a normal, non-error state). Mode, temperature and cook time can be edited in the card while remote control is off because the card keeps them as a local draft. Starting a cook requires remote control to be on: pressing Start calls LocalThings and, if the integration rejects it, the card shows a message explaining that remote control must be enabled. Stop stays available while a cavity is active, and lamp, sound and energy saving remain usable with remote control off.
+- **Draft selections and Start**: the card does not write idle mode, temperature or cook-time selections into the LocalThings entities. Without shared helpers, they exist only as a per-browser draft until Start is pressed; with shared helpers, they are stored in those Home Assistant helpers and synced across all clients. When a mode is chosen, the card reads the cached LocalThings snapshot (`localthings.read_resource`, read-only) to fill that mode's default temperature and cook time from its modeSpec and stores them in the draft; if that snapshot is unavailable (for example for a non-admin user or an older integration), the fields show "Auto" and LocalThings applies the mode defaults on Start. Start sends the draft atomically through the `localthings.start_cooking` service (`device_id`, `mode`, optional `temperature` and `duration`). If the mode draft is empty, Start is disabled and the start handler refuses to call LocalThings, so stale held choices inside LocalThings cannot start anything. If the LocalThings integration is older and does not provide the `start_cooking` service, the card falls back to writing the entities and pressing the start button.
+- **"No selection" and multi-device safety**: with shared helpers, "No selection" empties the mode helper and sets temperature/time helpers to 0, which all cards and devices see immediately; Start is disabled everywhere until a mode is chosen again. Active cooking clears the shared draft helpers so a later idle state starts clean. With local drafts, each idle cavity starts in "No selection" on every client and nothing is shared until Start. Existing held choices left by older versions of the card are ignored by the card while idle and never sent by Start; they can be cleared inside LocalThings by reloading the LocalThings integration or Home Assistant once. Local drafts are not persisted across page reloads; shared helper drafts live in Home Assistant.
+- **Glance mode**: enabled with `glance_mode: true` or the checkbox in the visual editor. The card header (title, clock and sync button) and the shared section (status chips and controls) are always shown; cavity sections are rendered only while preheating, cooking or paused. When both cavities are idle, only the header, the status chips and the lamp, sound and ambient light controls remain visible; the other common controls appear again when a cavity becomes active.
+- **Clock**: LocalThings syncs the oven clock through a write-only resource, so there is no readable oven clock entity. The card therefore shows Home Assistant's current time in the top-right corner, next to the sync button, and shows the button's last-pressed time once LocalThings has reported one. Pressing the button calls `button.press` on the sync-clock entity.
+- **Service calls**: the card uses `localthings.start_cooking` for idle starts, standard `button.press` for Stop and active-cavity controls, `select.select_option` / `number.set_value` for edits while running, and `switch.turn_on` / `switch.turn_off` / `button.press` for the shared controls.
+
+## Development
+
+```bash
+npm install
+npm run lint
+npm test
+npm run build
+```
+
+`npm run build` outputs `dist/oven-card.js` and `dist/oven-card-editor.js` using Rollup.
+
+### Releases
+
+Releases are automated with [semantic-release](https://semantic-release.gitbook.io/) on every push to `master`:
+
+- Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages:
+  - `fix: ...` publishes a patch release.
+  - `feat: ...` publishes a minor release.
+  - `feat!: ...` or a `BREAKING CHANGE:` footer publishes a major release.
+- The **Build & Release** GitHub Actions workflow runs ESLint, tests, builds the card, creates the HACS zip and lets semantic-release update the version, changelog, tag and GitHub release.
+- Each GitHub release includes `oven-card.js`, `oven-card-editor.js` and `oven-card.zip` as downloadable assets.
+- The version is updated in `package.json`, `package-lock.json` and `hacs.json`; `CHANGELOG.md` is generated automatically.
+
+## License
+
+Apache-2.0

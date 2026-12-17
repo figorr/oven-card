@@ -1,0 +1,23 @@
+# Oven Card
+
+Oven Card is a custom card for Home Assistant that provides a clear, visual interface to monitor and control Samsung ovens integrated through the [LocalThings](https://github.com/mbillow/localthings) integration.
+
+## Features
+
+- Supports one or two cavities (single oven or dual-cavity oven) with automatic detection of LocalThings entities
+- Visual status per cavity: idle, ready, preheating, cooking, paused and finished
+- Current temperature gauge with cooking progress ring
+- Target temperature, remaining time, estimated finish time and progress bar
+- Shared oven section for door, divider, remote control, concise "Lock" / "Bloqueo" chip (closed/green when engaged, open/red when released; LocalThings reports off = locked), water tank, lamp, fast preheat, natural steam, sound, energy saving, ambient light, clock sync and diagnosis
+- Cooking controls: mode, temperature, cook time, Start and Stop; choosing a mode fills its default temperature and time, idle settings are a local draft and Start sends them atomically through LocalThings
+- "No selection" / "Sin elección" is the default idle state on every device: 0 temperature and 0 cook time, with Start disabled until a mode is chosen
+- Optional shared multi-device draft via Home Assistant helpers: idle selections and "No selection" resets sync across cards, views and devices
+- Optional glance mode: header and shared status chips always visible, only running cavities shown; while idle only lamp, sound and ambient light controls remain
+- Running cavities highlighted with a tinted background, coloured edge and pulsing status icon
+- Header clock with sync-clock button and last sync time
+- Safety and status indicators: alarm code and food probe
+- Visual editor with cavity configuration, shared entities and per-cavity overrides
+- Automatic entity resolution in Spanish and English, with explicit YAML overrides
+- Multi-language UI (en, es, ca), including translated cooking modes
+
+For more information, check the [README](https://github.com/figorr/oven-card).
