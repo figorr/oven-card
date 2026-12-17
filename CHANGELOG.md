@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/figorr/oven-card/compare/v1.0.0...v1.1.0) (2026-12-17)
+
+
+### Features
+
+* detect scheduled cooks and add per-mode defaults ([2bbced8](https://github.com/figorr/oven-card/commit/2bbced8835869d603bdef83ca275bc6b3b6c8ce2))
+
 # 1.0.0 (2026-12-17)
 
 
