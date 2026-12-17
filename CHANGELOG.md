@@ -1,3 +1,10 @@
+# [1.2.0](https://github.com/figorr/oven-card/compare/v1.1.0...v1.2.0) (2026-12-17)
+
+
+### Features
+
+* add visual mode defaults and timer controls ([0096156](https://github.com/figorr/oven-card/commit/009615670b765d964f44554beab07528562a7376))
+
 # [1.1.0](https://github.com/figorr/oven-card/compare/v1.0.0...v1.1.0) (2026-12-17)
 
 
