@@ -1,5 +1,7 @@
 import "./oven-card-editor.js";
-import { t, tOptional } from "./translations.js";
+import { t } from "./translations.js";
+import { modeOrderRank, translateMode } from "./modes.js";
+import { fetchModeSpecs, modeDefaultsForUnit } from "./mode-specs.js";
 import {
   detectOvenPrefixes,
   resolveCardEntities,
@@ -408,6 +410,59 @@ const STYLE = `
     color: var(--oc-muted);
     margin-bottom: 4px;
   }
+  .control-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 30px;
+    margin-bottom: 4px;
+  }
+  .control-head .control-label { margin-bottom: 0; }
+  .timer-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 30px;
+    padding: 4px 7px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    font-family: inherit;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    transition: background var(--oc-transition), color var(--oc-transition), border-color var(--oc-transition), opacity var(--oc-transition), transform 0.1s ease;
+  }
+  .timer-toggle ha-icon,
+  .timer-toggle-label { pointer-events: none; }
+  .timer-toggle ha-icon { --mdc-icon-size: 14px; }
+  .timer-toggle.is-timed {
+    color: var(--oc-green);
+    background: color-mix(in srgb, var(--oc-green) 12%, transparent);
+    border-color: color-mix(in srgb, var(--oc-green) 28%, transparent);
+  }
+  .timer-toggle.is-indefinite {
+    color: var(--oc-red);
+    background: color-mix(in srgb, var(--oc-red) 13%, transparent);
+    border-color: color-mix(in srgb, var(--oc-red) 32%, transparent);
+  }
+  .timer-toggle.is-disabled {
+    color: var(--oc-muted);
+    background: color-mix(in srgb, var(--oc-muted) 9%, transparent);
+    border-color: var(--oc-border);
+  }
+  .timer-toggle:not(:disabled):hover {
+    background: color-mix(in srgb, currentColor 18%, transparent);
+  }
+  .timer-toggle:not(:disabled):active { transform: scale(0.96); }
+  .timer-toggle:disabled { cursor: default; opacity: 0.55; }
   .mode-select {
     width: 100%;
     padding: 9px 10px;
@@ -432,8 +487,82 @@ const STYLE = `
   }
   .steppers {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
     gap: 8px;
+  }
+  .time-split {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .time-part {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0;
+    height: 38px;
+    padding: 0 2px;
+    border: 1px solid var(--oc-border);
+    border-radius: 9px;
+    background: var(--oc-input-bg);
+    box-sizing: border-box;
+  }
+  .time-step-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--oc-accent);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background var(--oc-transition);
+  }
+  .time-step-btn ha-icon { --mdc-icon-size: 14px; pointer-events: none; }
+  .time-step-btn:not(:disabled):hover { background: color-mix(in srgb, var(--oc-accent) 10%, transparent); }
+  .time-step-btn:not(:disabled):active { background: color-mix(in srgb, var(--oc-accent) 20%, transparent); }
+  .time-step-btn:disabled { opacity: 0.3; cursor: default; }
+  .time-part:focus-within {
+    border-color: var(--oc-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--oc-accent) 20%, transparent);
+  }
+  .time-input {
+    width: 100%;
+    min-width: 0;
+    max-width: 28px;
+    height: 32px;
+    border: none;
+    background: transparent;
+    outline: none;
+    text-align: center;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 32px;
+    color: var(--oc-text);
+    padding: 0;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  .time-input::-webkit-outer-spin-button,
+  .time-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  .time-input:focus { color: var(--oc-accent); }
+  .time-input:disabled { opacity: 0.5; }
+  .time-unit {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--oc-muted);
+    flex-shrink: 0;
   }
   .stepper-box {
     display: flex;
@@ -609,6 +738,8 @@ const STYLE = `
   .empty-state small { font-size: 11.5px; opacity: 0.85; max-width: 320px; }
   @container (max-width: 370px) {
     .steppers { grid-template-columns: 1fr; }
+    .time-step-btn { width: 28px; }
+    .time-input { max-width: 46px; font-size: 16px; }
     .gauge { width: 102px; height: 102px; flex-basis: 102px; }
     .gauge-temp { font-size: 23px; }
   }
@@ -617,43 +748,7 @@ const STYLE = `
 const PROGRESS_RADIUS = 52;
 const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RADIUS;
 const NONE_OPTION = "__none__";
-// Preferred display order for cooking modes, following the oven's own panel.
-// Prefixes (Upper/Lower) are stripped before ranking.
-const MODE_ORDER = [
-  "convection",
-  "top_convection",
-  "conventional",
-  "large_grill",
-  "small_grill",
-  "bottom_convection",
-  "bottom_heat_plus_convection",
-  "top_heat_plus_convection",
-  "plate_warm",
-  "keep_warm",
-  "bottom",
-  "air_fry",
-  "air_fryer",
-  "autocook",
-  "convection_bake",
-  "convection_broil",
-  "convection_roast",
-  "broil",
-  "steam_bake",
-  "steam_roast",
-  "frozen_pizza_plus",
-  "slow_cook",
-  "bread_proof",
-  "dehydrate",
-  "self_clean",
-  "descale",
-  "drain",
-  "healthycook1",
-  "healthycook2",
-  "healthycook3",
-  "healthycook4",
-  "healthycook5",
-  "healthycook6",
-];
+const INDEFINITE_MINUTES = 1439;
 
 const EXTRA_TOGGLES = [
   { key: "lamp", icon: "mdi:lightbulb", activeIcon: "mdi:lightbulb-on" },
@@ -699,6 +794,7 @@ class OvenCard extends HTMLElement {
     this._drafts = new Map();
     this._modeSpecs = new Map();
     this._sharedDraftTokens = new Map();
+    this._timerTokens = new Map();
     this._sharedActiveClearing = new Set();
     this._deviceIdCache = new Map();
     this._startingKeys = new Set();
@@ -1193,6 +1289,19 @@ class OvenCard extends HTMLElement {
       : null;
     const hasDraftMode = !!(draft && draft.mode);
     const noSelection = useDraft && !hasDraftMode;
+    const rawCookTimeNum = this._parseNumeric(val("cook_time"));
+    const opNum = this._parseNumeric(val("operation_time"));
+    const draftIndefinite =
+      useDraft &&
+      hasDraftMode &&
+      typeof draft.cookTime === "number" &&
+      draft.cookTime >= INDEFINITE_MINUTES;
+    const activeIndefinite =
+      !useDraft &&
+      (active || scheduled) &&
+      ((rawCookTimeNum !== null && rawCookTimeNum >= INDEFINITE_MINUTES) ||
+        (opNum !== null && opNum >= INDEFINITE_MINUTES));
+    const indefinite = draftIndefinite || activeIndefinite;
 
     const knownStates = [machineRaw, ovenRaw, cycleRaw].filter((v) => v !== null);
     const allUnavailable =
@@ -1267,12 +1376,25 @@ class OvenCard extends HTMLElement {
       </div>`);
     }
     if (ents.operation_time) {
-      const opNum = this._parseNumeric(val("operation_time"));
-      if (opNum !== null) {
+      let opLabel = running ? L("remaining") : L("duration");
+      let opValue = null;
+      if (indefinite) {
+        opLabel = L("duration");
+        opValue = L("indefinite");
+      } else if (useDraft && hasDraftMode) {
+        opLabel = L("duration");
+        opValue =
+          typeof draft.cookTime === "number" && draft.cookTime > 0
+            ? this._formatDuration(draft.cookTime)
+            : L("auto_value");
+      } else if (opNum !== null) {
+        opValue = this._formatDuration(opNum);
+      }
+      if (opValue !== null) {
         facts.push(`<div class="fact">
           <ha-icon icon="mdi:timer-outline"></ha-icon>
-          <span class="fact-label">${esc(running ? L("remaining") : L("duration"))}</span>
-          <span class="fact-value">${esc(this._formatDuration(opNum))}</span>
+          <span class="fact-label">${esc(opLabel)}</span>
+          <span class="fact-value">${esc(opValue)}</span>
         </div>`);
       }
     }
@@ -1378,24 +1500,65 @@ class OvenCard extends HTMLElement {
       }
       if (hasCookTime) {
         const helperEntity = useSharedDraft ? sharedDraft.time : "";
-        const timeOptions = !useDraft
-          ? {}
-          : noSelection
-            ? { locked: true, displayValue: 0, draftKey, helperEntity }
-            : {
-                displayValue: draft.cookTime === null ? "" : draft.cookTime,
-                placeholder: L("auto_value"),
-                draftKey,
-                helperEntity,
-              };
+        const timerDisabled = useDraft ? noSelection : scheduled || !indefinite;
+        const timerClass = noSelection
+          ? "is-disabled"
+          : indefinite
+            ? "is-indefinite"
+            : "is-timed";
+        const timerIcon = noSelection
+          ? "mdi:timer-outline"
+          : indefinite
+            ? "mdi:timer-off"
+            : "mdi:timer";
+        const timerLabel =
+          noSelection || indefinite ? L("timer_no_time") : L("timer_timed");
+        let timerTitle;
+        if (useDraft) {
+          timerTitle = noSelection
+            ? L("timer_no_time")
+            : indefinite
+              ? L("timer_set_time")
+              : L("timer_no_time");
+        } else {
+          timerTitle =
+            indefinite && !scheduled ? L("timer_set_time") : L("timer_locked");
+        }
+        const timerAction = `<button type="button" class="timer-toggle ${timerClass}" data-action="toggle-timer" data-draft="${useDraft ? "true" : "false"}" data-indefinite="${indefinite ? "true" : "false"}" data-draft-key="${esc(draftKey)}" data-helper-mode="${esc(useSharedDraft ? sharedDraft.mode : "")}" data-helper-time="${esc(useSharedDraft ? sharedDraft.time : "")}" data-mode-entity="${esc(ents.oven_mode || "")}" data-setpoint-entity="${esc(ents.oven_setpoint || "")}" data-time-entity="${esc(ents.cook_time || "")}" aria-pressed="${indefinite ? "true" : "false"}" aria-label="${esc(timerTitle)}" title="${esc(timerTitle)}"${timerDisabled ? " disabled" : ""}>
+          <ha-icon icon="${timerIcon}"></ha-icon>
+          <span class="timer-toggle-label">${esc(timerLabel)}</span>
+        </button>`;
+        let timeHours = "";
+        let timeMinutes = "";
+        if (indefinite || noSelection) {
+          timeHours = "0";
+          timeMinutes = "0";
+        } else {
+          const totalMinutes =
+            useDraft
+              ? draft && draft.mode && typeof draft.cookTime === "number"
+                ? draft.cookTime
+                : null
+              : rawCookTimeNum;
+          if (typeof totalMinutes === "number" && Number.isFinite(totalMinutes)) {
+            const clamped = Math.max(
+              0,
+              Math.min(INDEFINITE_MINUTES, Math.round(totalMinutes))
+            );
+            timeHours = String(Math.floor(clamped / 60));
+            timeMinutes = String(clamped % 60);
+          }
+        }
+        const timeOptions = {
+          locked: indefinite || noSelection,
+          draftKey: useDraft ? draftKey : null,
+          helperEntity,
+          hoursValue: timeHours,
+          minutesValue: timeMinutes,
+          headerAction: timerAction,
+        };
         steppers.push(
-          this._stepperHTML(
-            ents.cook_time,
-            "cook_time",
-            L("cook_time"),
-            L("minutes_short"),
-            timeOptions
-          )
+          this._timeStepperHTML(ents.cook_time, L("cook_time"), timeOptions)
         );
       }
       const actions = [];
@@ -1474,7 +1637,7 @@ class OvenCard extends HTMLElement {
         })
       : allOptions;
     if (translationKey === "oven_mode" && options.hideIdle) {
-      list.sort((a, b) => this._modeOrderRank(a) - this._modeOrderRank(b));
+      list.sort((a, b) => modeOrderRank(a) - modeOrderRank(b));
     }
 
     const current = list.find((o) => o === selectedRaw);
@@ -1551,8 +1714,12 @@ class OvenCard extends HTMLElement {
       ? ` data-draft="true" data-draft-key="${esc(options.draftKey)}"${helperAttr}`
       : "";
 
+    const headerAction = options.headerAction || "";
     return `<div class="field">
-      <label class="control-label">${esc(labelText)}</label>
+      <div class="control-head">
+        <label class="control-label">${esc(labelText)}</label>
+        ${headerAction}
+      </div>
       <div class="stepper-box">
         <button type="button" class="step-btn" data-action="step" data-entity="${esc(entityId)}" data-key="${key}" data-dir="-1"${draftAttrs} aria-label="${esc(labelText)} −"${disabled ? " disabled" : ""}>
           <ha-icon icon="mdi:minus"></ha-icon>
@@ -1564,6 +1731,60 @@ class OvenCard extends HTMLElement {
         <button type="button" class="step-btn" data-action="step" data-entity="${esc(entityId)}" data-key="${key}" data-dir="1"${draftAttrs} aria-label="${esc(labelText)} +"${disabled ? " disabled" : ""}>
           <ha-icon icon="mdi:plus"></ha-icon>
         </button>
+      </div>
+    </div>`;
+  }
+
+  _timeStepperHTML(entityId, labelText, options = {}) {
+    const stateObj = this._hass.states[entityId] || null;
+    const attrs = (stateObj && stateObj.attributes) || {};
+    const locked = options.locked === true;
+    const disabled =
+      !stateObj || stateObj.state === "unavailable" || locked === true;
+    const timeStep = this._defaultStep("cook_time", attrs);
+    const helperAttr = options.helperEntity
+      ? ` data-helper-entity="${esc(options.helperEntity)}"`
+      : "";
+    const draftAttrs = options.draftKey
+      ? ` data-draft="true" data-draft-key="${esc(options.draftKey)}"${helperAttr}`
+      : "";
+    const hoursValue =
+      options.hoursValue !== undefined && options.hoursValue !== null
+        ? String(options.hoursValue)
+        : "";
+    const minutesValue =
+      options.minutesValue !== undefined && options.minutesValue !== null
+        ? String(options.minutesValue)
+        : "";
+    const hoursLabel = t(this._hass, "hours_short");
+    const minutesLabel = t(this._hass, "minutes_short");
+    const headerAction = options.headerAction || "";
+    return `<div class="field">
+      <div class="control-head">
+        <label class="control-label">${esc(labelText)}</label>
+        ${headerAction}
+      </div>
+      <div class="time-split">
+        <div class="time-part">
+          <button type="button" class="time-step-btn" data-action="step-time" data-entity="${esc(entityId)}" data-part="hours" data-dir="-1" aria-label="${esc(labelText)} ${esc(hoursLabel)} −"${disabled ? " disabled" : ""}>
+            <ha-icon icon="mdi:minus"></ha-icon>
+          </button>
+          <input class="time-input" type="number" inputmode="numeric" min="0" max="23" step="1" data-time-part="hours" data-number-entity="${esc(entityId)}" data-key="cook_time"${draftAttrs} value="${esc(hoursValue)}" placeholder="—"${disabled ? " disabled" : ""} aria-label="${esc(labelText)} (${esc(hoursLabel)})">
+          <span class="time-unit">${esc(hoursLabel)}</span>
+          <button type="button" class="time-step-btn" data-action="step-time" data-entity="${esc(entityId)}" data-part="hours" data-dir="1" aria-label="${esc(labelText)} ${esc(hoursLabel)} +"${disabled ? " disabled" : ""}>
+            <ha-icon icon="mdi:plus"></ha-icon>
+          </button>
+        </div>
+        <div class="time-part">
+          <button type="button" class="time-step-btn" data-action="step-time" data-entity="${esc(entityId)}" data-part="minutes" data-dir="-1" aria-label="${esc(labelText)} ${esc(minutesLabel)} −"${disabled ? " disabled" : ""}>
+            <ha-icon icon="mdi:minus"></ha-icon>
+          </button>
+          <input class="time-input" type="number" inputmode="numeric" min="0" max="59" step="${esc(timeStep)}" data-time-part="minutes" data-number-entity="${esc(entityId)}" data-key="cook_time"${draftAttrs} value="${esc(minutesValue)}" placeholder="—"${disabled ? " disabled" : ""} aria-label="${esc(labelText)} (${esc(minutesLabel)})">
+          <span class="time-unit">${esc(minutesLabel)}</span>
+          <button type="button" class="time-step-btn" data-action="step-time" data-entity="${esc(entityId)}" data-part="minutes" data-dir="1" aria-label="${esc(labelText)} ${esc(minutesLabel)} +"${disabled ? " disabled" : ""}>
+            <ha-icon icon="mdi:plus"></ha-icon>
+          </button>
+        </div>
       </div>
     </div>`;
   }
@@ -1590,99 +1811,6 @@ class OvenCard extends HTMLElement {
     this._drafts.set(draftKey, draft);
   }
 
-  _parseModeSpecs(entries) {
-    const toNumber = (value) => {
-      if (value === null || value === undefined) return null;
-      const text = String(value).trim();
-      if (!text || text === "NotSupported") return null;
-      const num = Number(text);
-      return Number.isFinite(num) ? num : null;
-    };
-    const toMinutes = (value) => {
-      if (value === null || value === undefined) return null;
-      const text = String(value).trim();
-      if (!text || text === "NotSupported") return null;
-      const parts = text.split(":").map(Number);
-      if (parts.some((n) => !Number.isFinite(n))) return null;
-      if (parts.length === 3) {
-        return Math.round(parts[0] * 60 + parts[1] + parts[2] / 60);
-      }
-      if (parts.length === 2) return Math.round(parts[0] * 60 + parts[1]);
-      return null;
-    };
-    const out = {};
-    for (const entry of entries) {
-      if (!entry || typeof entry !== "object" || !entry.mode) continue;
-      out[entry.mode] = {
-        tempC: toNumber(entry.tempDefaultC),
-        tempF: toNumber(entry.tempDefaultF),
-        minutes: toMinutes(entry.timeDefault),
-      };
-    }
-    return out;
-  }
-
-  async _fetchModeSpecs(entityId) {
-    if (!this._hass || typeof this._hass.callService !== "function") return null;
-    const deviceId = await this._resolveDeviceId(entityId);
-    if (!deviceId) return null;
-    try {
-      const result = await this._hass.callService(
-        "localthings",
-        "read_resource",
-        { device_id: deviceId },
-        undefined,
-        false,
-        true
-      );
-      const payload = result && result.response ? result.response : result;
-      const resources = payload && payload.resources;
-      if (!resources) return null;
-      let modeRep = resources["/mode/vs/0"] || null;
-      if (!modeRep) {
-        const match = Object.entries(resources).find(
-          ([href, rep]) =>
-            typeof href === "string" &&
-            href.includes("/mode/vs/") &&
-            rep &&
-            rep["x.com.samsung.da.modeSpec"]
-        );
-        modeRep = match ? match[1] : null;
-      }
-      const rawSpec = modeRep && modeRep["x.com.samsung.da.modeSpec"];
-      if (!rawSpec) return null;
-      const entries = typeof rawSpec === "string" ? JSON.parse(rawSpec) : rawSpec;
-      if (!Array.isArray(entries)) return null;
-      return this._parseModeSpecs(entries);
-    } catch (err) {
-      return null;
-    }
-  }
-
-  _modeDefaultsForUnit(specs, mode, unit) {
-    if (!specs || !mode) return null;
-    const blank = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    let defaults = specs[mode];
-    if (!defaults) {
-      const normalized = blank(mode);
-      const matchKey = Object.keys(specs).find((key) => blank(key) === normalized);
-      if (matchKey) defaults = specs[matchKey];
-    }
-    if (!defaults) return null;
-    let temp = /F/i.test(unit) ? defaults.tempF : defaults.tempC;
-    if (typeof temp !== "number") {
-      if (/F/i.test(unit) && typeof defaults.tempC === "number") {
-        temp = Math.round((defaults.tempC * 9) / 5 + 32);
-      } else if (!/F/i.test(unit) && typeof defaults.tempF === "number") {
-        temp = Math.round(((defaults.tempF - 32) * 5) / 9);
-      }
-    }
-    return {
-      temperature: typeof temp === "number" ? temp : null,
-      minutes: typeof defaults.minutes === "number" ? defaults.minutes : null,
-    };
-  }
-
   _customModeDefault(modeDefaults, mode) {
     if (!modeDefaults || !mode) return null;
     if (modeDefaults[mode]) return modeDefaults[mode];
@@ -1695,8 +1823,12 @@ class OvenCard extends HTMLElement {
   async _getModeDefaults(entityId, mode, setpointEntity) {
     if (!mode || mode === NONE_OPTION) return null;
     let specs = this._modeSpecs.get(entityId);
+    const cavities = this._resolveState().cavities;
     if (!specs) {
-      const fetched = await this._fetchModeSpecs(entityId);
+      const fallbackModes = cavities
+        .map((item) => item.entities && item.entities.oven_mode)
+        .filter((id) => !!id && id !== entityId);
+      const fetched = await fetchModeSpecs(this._hass, entityId, fallbackModes);
       specs = fetched || {};
       this._modeSpecs.set(entityId, specs);
     }
@@ -1704,8 +1836,8 @@ class OvenCard extends HTMLElement {
       setpointEntity && this._hass ? this._hass.states[setpointEntity] : null;
     const unit =
       (spState && spState.attributes && spState.attributes.unit_of_measurement) || "";
-    let defaults = this._modeDefaultsForUnit(specs, mode, unit);
-    const cavity = this._resolveState().cavities.find(
+    let defaults = modeDefaultsForUnit(specs, mode, unit);
+    const cavity = cavities.find(
       (item) => item.entities && item.entities.oven_mode === entityId
     );
     const custom = cavity ? this._customModeDefault(cavity.modeDefaults, mode) : null;
@@ -1867,12 +1999,10 @@ class OvenCard extends HTMLElement {
     if (!Number.isFinite(total) || total < 0) return "—";
     const minLabel = t(this._hass, "minutes_short");
     const hourLabel = t(this._hass, "hours_short");
-    if (total < 60) return `${total} ${minLabel}`;
     const hours = Math.floor(total / 60);
     const mins = total % 60;
-    return mins
-      ? `${hours} ${hourLabel} ${String(mins).padStart(2, "0")} ${minLabel}`
-      : `${hours} ${hourLabel}`;
+    if (hours > 0) return `${hours} ${hourLabel} ${mins} ${minLabel}`;
+    return `${mins} ${minLabel}`;
   }
 
   _formatFinishTime(raw) {
@@ -1898,44 +2028,16 @@ class OvenCard extends HTMLElement {
     }
   }
 
-  _modeOrderRank(value) {
-    const snake = String(value || "")
-      .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-      .replace(/[\s-]+/g, "_")
-      .toLowerCase();
-    const base = snake.replace(/^(upper|lower)_?/, "");
-    const idx = MODE_ORDER.indexOf(base);
-    return idx === -1 ? MODE_ORDER.length : idx;
-  }
-
   _displayOption(translationKey, value) {
     if (value === null || value === undefined) return "";
+    if (translationKey === "oven_mode") {
+      return translateMode(this._hass, value);
+    }
     const raw = String(value);
     const snake = raw
       .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
       .replace(/[\s-]+/g, "_")
       .toLowerCase();
-    if (translationKey === "oven_mode") {
-      const sideMatch = raw.match(/^(upper|lower)[\s_-]*(.+)$/i);
-      if (sideMatch) {
-        const sideKey = sideMatch[1].toLowerCase();
-        const restSnake = sideMatch[2]
-          .trim()
-          .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-          .replace(/[\s-]+/g, "_")
-          .toLowerCase();
-        const sideSpecific = tOptional(
-          this._hass,
-          `mode_${sideKey}_${restSnake}`
-        );
-        if (sideSpecific) return sideSpecific;
-        const base = tOptional(this._hass, `mode_${restSnake}`);
-        if (base) return base;
-      } else {
-        const own = tOptional(this._hass, `mode_${snake}`);
-        if (own) return own;
-      }
-    }
     if (translationKey) {
       try {
         const loc = this._hass && typeof this._hass.localize === "function"
@@ -1965,7 +2067,7 @@ class OvenCard extends HTMLElement {
     if (key === "cook_time") {
       const configured = Number(config.time_step);
       if (Number.isFinite(configured) && configured > 0) return configured;
-      return 5;
+      return 1;
     }
     if (key === "oven_setpoint") {
       const configured = Number(config.setpoint_step);
@@ -2132,6 +2234,105 @@ class OvenCard extends HTMLElement {
       });
   }
 
+  async _restoreDraftTime(dataset, draftKey, helperTime, token) {
+    const modeEntity = dataset.modeEntity || "";
+    const setpointEntity = dataset.setpointEntity || "";
+    let mode = "";
+    if (helperTime) {
+      const helperMode = dataset.helperMode || "";
+      const modeState =
+        helperMode && this._hass ? this._hass.states[helperMode] : null;
+      mode = modeState ? String(modeState.state || "").trim() : "";
+    } else {
+      const draft = this._drafts.get(draftKey);
+      mode = draft && draft.mode ? draft.mode : "";
+    }
+    let minutes = 5;
+    const blankMode = mode.toLowerCase();
+    if (
+      modeEntity &&
+      mode &&
+      !["", "no_operation", "nooperation"].includes(blankMode)
+    ) {
+      const defaults = await this._getModeDefaults(
+        modeEntity,
+        mode,
+        setpointEntity
+      );
+      if (
+        defaults &&
+        typeof defaults.minutes === "number" &&
+        defaults.minutes > 0 &&
+        defaults.minutes < INDEFINITE_MINUTES
+      ) {
+        minutes = defaults.minutes;
+      }
+    }
+    if (this._timerTokens.get(draftKey) !== token) return;
+    if (helperTime) {
+      await this._callHelperValue(helperTime, minutes).catch(() => {});
+      return;
+    }
+    const draft = this._drafts.get(draftKey);
+    if (!draft || !draft.mode || draft.mode !== mode) return;
+    draft.cookTime = minutes;
+    this._drafts.set(draftKey, draft);
+    this._lastSignature = null;
+    this._render();
+  }
+
+  _toggleTimer(button) {
+    if (!this._hass || !button) return Promise.resolve();
+    const indefinite = button.dataset.indefinite === "true";
+    const isDraft = button.dataset.draft === "true";
+    const draftKey = button.dataset.draftKey || "";
+    const helperTime = button.dataset.helperTime || "";
+    if (isDraft) {
+      this._startError = null;
+      const token = (this._timerTokens.get(draftKey) || 0) + 1;
+      this._timerTokens.set(draftKey, token);
+      if (!indefinite) {
+        if (helperTime) {
+          return this._callHelperValue(helperTime, INDEFINITE_MINUTES).catch(
+            () => {}
+          );
+        }
+        const draft = this._drafts.get(draftKey);
+        if (!draft || !draft.mode) return Promise.resolve();
+        draft.cookTime = INDEFINITE_MINUTES;
+        this._drafts.set(draftKey, draft);
+        this._lastSignature = null;
+        this._render();
+        return Promise.resolve();
+      }
+      return this._restoreDraftTime(button.dataset, draftKey, helperTime, token);
+    }
+    if (!indefinite) return Promise.resolve();
+    return this._exitIndefiniteCooking(button.dataset);
+  }
+
+  async _exitIndefiniteCooking(dataset) {
+    const timeEntity = dataset.timeEntity || "";
+    if (!timeEntity) return;
+    const minutes = 5;
+    const timeState = this._hass && this._hass.states[timeEntity];
+    const attrs = (timeState && timeState.attributes) || {};
+    const step = this._defaultStep("cook_time", attrs);
+    let value = this._clampAndAlign(minutes, attrs, "cook_time", step);
+    if (!Number.isFinite(value) || value <= 0 || value >= INDEFINITE_MINUTES) {
+      value = minutes;
+    }
+    this._startError = null;
+    try {
+      await this._callService("number", "set_value", {
+        entity_id: timeEntity,
+        value,
+      });
+    } catch (err) {
+      // _callService already logged and re-rendered.
+    }
+  }
+
   _stepDraftNumber(draftKey, entityId, key, dir) {
     const draft = this._drafts.get(draftKey);
     if (!draft || !draft.mode) return;
@@ -2158,11 +2359,91 @@ class OvenCard extends HTMLElement {
       );
     }
     if (current !== null && next === current) return;
-    draft[field] = next;
+    draft[field] = key === "cook_time" && next <= 0 ? null : next;
     this._drafts.set(draftKey, draft);
     this._startError = null;
     this._lastSignature = null;
     this._render();
+  }
+
+  _parseTimePart(input, max) {
+    if (!input) return 0;
+    const raw = String(input.value ?? "").trim();
+    if (raw === "" || !Number.isFinite(Number(raw))) return 0;
+    return Math.max(0, Math.min(max, Math.round(Number(raw))));
+  }
+
+  _commitTimeTotal(split, entityId, rawTotal, hoursEl, minutesEl) {
+    let total = Number(rawTotal);
+    if (!Number.isFinite(total) || total < 0) total = 0;
+    const stateObj = this._hass && this._hass.states[entityId];
+    const attrs = (stateObj && stateObj.attributes) || {};
+    const step = this._defaultStep("cook_time", attrs);
+    if (total > 0) {
+      total = this._clampAndAlign(total, attrs, "cook_time", step);
+      if (total > INDEFINITE_MINUTES) total = INDEFINITE_MINUTES;
+      if (total <= 0) total = 0;
+    }
+    const normHours = total > 0 ? String(Math.floor(total / 60)) : "";
+    const normMins = total > 0 ? String(total % 60) : "";
+    if (hoursEl) hoursEl.value = normHours;
+    if (minutesEl) minutesEl.value = normMins;
+    this._startError = null;
+    const draft = hoursEl ? hoursEl.dataset.draft === "true" : false;
+    if (draft) {
+      const helperEntity = (hoursEl && hoursEl.dataset.helperEntity) || "";
+      const draftKey = (hoursEl && hoursEl.dataset.draftKey) || "";
+      if (helperEntity) {
+        this._callHelperValue(helperEntity, total > 0 ? total : 0).catch(() => {});
+        return;
+      }
+      const localDraft = this._drafts.get(draftKey);
+      if (!localDraft || !localDraft.mode) {
+        this._lastSignature = null;
+        this._render();
+        return;
+      }
+      localDraft.cookTime = total > 0 ? total : null;
+      this._drafts.set(draftKey, localDraft);
+      this._lastSignature = null;
+      this._render();
+      return;
+    }
+    if (total <= 0) {
+      this._lastSignature = null;
+      this._render();
+      return;
+    }
+    if (stateObj && this._parseNumeric(stateObj.state) === total) {
+      this._lastSignature = null;
+      this._render();
+      return;
+    }
+    this._callService("number", "set_value", {
+      entity_id: entityId,
+      value: total,
+    }).catch(() => {});
+  }
+
+  _stepTimePart(button) {
+    if (!this._hass || !button) return;
+    const entityId = button.dataset.entity || "";
+    const part = button.dataset.part;
+    const dir = Number(button.dataset.dir) || 0;
+    if (!entityId || !["hours", "minutes"].includes(part) || !dir) return;
+    const split = typeof button.closest === "function" ? button.closest(".time-split") : null;
+    if (!split) return;
+    const hoursEl = split.querySelector('input.time-input[data-time-part="hours"]');
+    const minutesEl = split.querySelector('input.time-input[data-time-part="minutes"]');
+    if (!hoursEl || !minutesEl) return;
+    const current =
+      this._parseTimePart(hoursEl, 23) * 60 + this._parseTimePart(minutesEl, 59);
+    const stateObj = this._hass.states[entityId];
+    const attrs = (stateObj && stateObj.attributes) || {};
+    const step = this._defaultStep("cook_time", attrs);
+    let total = current + (part === "hours" ? dir * 60 : dir * step);
+    if (total < 0) total = 0;
+    this._commitTimeTotal(split, entityId, total, hoursEl, minutesEl);
   }
 
   _stepNumber(entityId, key, dir) {
@@ -2225,6 +2506,10 @@ class OvenCard extends HTMLElement {
         }
       } else if (action === "toggle") {
         this._toggle(actionEl.dataset.entity);
+      } else if (action === "step-time") {
+        this._stepTimePart(actionEl);
+      } else if (action === "toggle-timer") {
+        this._toggleTimer(actionEl);
       } else if (action === "start") {
         this._startCook(actionEl.dataset.entity, actionEl.dataset);
       } else if (action === "press") {
@@ -2280,6 +2565,19 @@ class OvenCard extends HTMLElement {
       return;
     }
 
+    if (el.classList && el.classList.contains("time-input")) {
+      const entityId = el.dataset.numberEntity;
+      if (!entityId) return;
+      const split = typeof el.closest === "function" ? el.closest(".time-split") : null;
+      if (!split) return;
+      const hoursEl = split.querySelector('input.time-input[data-time-part="hours"]');
+      const minutesEl = split.querySelector('input.time-input[data-time-part="minutes"]');
+      const hours = this._parseTimePart(hoursEl, 23);
+      const mins = this._parseTimePart(minutesEl, 59);
+      this._commitTimeTotal(split, entityId, hours * 60 + mins, hoursEl, minutesEl);
+      return;
+    }
+
     if (el.classList && el.classList.contains("stepper-input")) {
       const entityId = el.dataset.numberEntity;
       const key = el.dataset.key;
@@ -2319,7 +2617,8 @@ class OvenCard extends HTMLElement {
           const stateObj = this._hass && this._hass.states[entityId];
           const attrs = (stateObj && stateObj.attributes) || {};
           const step = this._defaultStep(key, attrs);
-          draft[field] = this._clampAndAlign(Number(raw), attrs, key, step);
+          const aligned = this._clampAndAlign(Number(raw), attrs, key, step);
+          draft[field] = key === "cook_time" && aligned <= 0 ? null : aligned;
         }
         this._drafts.set(draftKey, draft);
         this._lastSignature = null;
@@ -2354,7 +2653,8 @@ class OvenCard extends HTMLElement {
       e.key === "Enter" &&
       target &&
       target.classList &&
-      target.classList.contains("stepper-input")
+      (target.classList.contains("stepper-input") ||
+        target.classList.contains("time-input"))
     ) {
       e.preventDefault();
       target.blur();

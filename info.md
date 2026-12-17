@@ -13,7 +13,8 @@ Oven Card is a custom card for Home Assistant that provides a clear, visual inte
 - "No selection" / "Sin elección" is the default idle state on every device: 0 temperature and 0 cook time, with Start disabled until a mode is chosen
 - Optional shared multi-device draft via Home Assistant helpers: idle selections and "No selection" resets sync across cards, views and devices
 - Scheduled cook detection: LocalThings `End` state shown as "Scheduled"/"Programado" with the programmed mode, temperature and time, Start disabled and Stop enabled
-- Optional per-mode default temperature/time overrides (`mode_defaults`) to match the oven display's defaults
+- Optional per-mode default temperature/time overrides (`mode_defaults`) to match the oven display's defaults; the visual editor prefills LocalThings modeSpec values and hides non-configurable modes like Autocook
+- Timer toggle on the cook-time field to start with the oven's 23:59 maximum ("Indefinido"), with safe restrictions once cooking has started
 - Optional glance mode: header and shared status chips always visible, only running cavities shown; while idle only lamp, sound and ambient light controls remain
 - Running cavities highlighted with a tinted background, coloured edge and pulsing status icon
 - Header clock with sync-clock button and last sync time

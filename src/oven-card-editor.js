@@ -1,4 +1,6 @@
 import { t } from "./translations.js";
+import { modeOrderRank, isAutocookMode, translateMode } from "./modes.js";
+import { fetchModeSpecs, modeDefaultsForUnit } from "./mode-specs.js";
 import {
   CAVITY_KEYS,
   ENTITY_SPECS,
@@ -26,13 +28,27 @@ const EDITOR_STYLE = `
     color: var(--primary-text-color, #212121); outline: none; box-sizing: border-box;
   }
   input[type="text"]:focus, select:focus { border-color: var(--primary-color, #03a9f4); }
-  textarea.mode-defaults-input {
-    width: 100%; padding: 8px 10px; border: 1px solid var(--divider-color, rgba(0,0,0,0.15));
-    border-radius: 6px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    background: var(--card-background-color, var(--ha-card-background, #fff));
-    color: var(--primary-text-color, #212121); outline: none; box-sizing: border-box; resize: vertical;
+  .mode-defaults-table { display: flex; flex-direction: column; gap: 6px; }
+  .mode-defaults-head, .mode-default-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(86px, 112px) minmax(86px, 112px);
+    gap: 8px; align-items: center;
   }
-  textarea.mode-defaults-input:focus { border-color: var(--primary-color, #03a9f4); }
+  .mode-defaults-head {
+    font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px;
+    color: var(--secondary-text-color, #727272);
+  }
+  .mode-default-name { font-size: 13px; color: var(--primary-text-color, #212121); min-width: 0; }
+  .mode-default-field { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .mode-default-field input[type="number"] {
+    width: 100%; min-width: 0; padding: 7px 8px; border: 1px solid var(--divider-color, rgba(0,0,0,0.15));
+    border-radius: 6px; font-size: 13px; font-family: inherit;
+    background: var(--card-background-color, var(--ha-card-background, #fff));
+    color: var(--primary-text-color, #212121); outline: none; box-sizing: border-box;
+  }
+  .mode-default-field input[type="number"]:focus { border-color: var(--primary-color, #03a9f4); }
+  .mode-default-unit {
+    font-size: 11px; color: var(--secondary-text-color, #727272); flex-shrink: 0; min-width: 18px;
+  }
   .hint { font-size: 12px; color: var(--secondary-text-color, #727272); margin-top: 4px; line-height: 1.35; }
   .segmented {
     display: inline-flex; border: 1px solid var(--divider-color, rgba(0,0,0,0.15));
@@ -89,6 +105,8 @@ class OvenCardEditor extends HTMLElement {
     this._rendered = false;
     this._suppressRender = false;
     this._openAdvanced = {};
+    this._modeSpecs = new Map();
+    this._modeSpecsLoading = new Set();
     this.shadowRoot.addEventListener("toggle", (e) => {
       const details = e.target;
       if (details && details.classList && details.classList.contains("advanced")) {
@@ -120,6 +138,38 @@ class OvenCardEditor extends HTMLElement {
       bubbles: true,
       composed: true,
     }));
+  }
+
+  _ensureModeSpecs(entityId) {
+    if (
+      !entityId ||
+      !this._hass ||
+      this._modeSpecs.has(entityId) ||
+      this._modeSpecsLoading.has(entityId)
+    ) {
+      return;
+    }
+    this._modeSpecsLoading.add(entityId);
+    const fallbackModes = this._effectiveCavities()
+      .map((cav) => {
+        const prefix = ((cav && cav.prefix) || "").trim();
+        const auto = resolveEntities(this._hass, { prefix });
+        const overrides = (cav && cav.entities) || {};
+        return Object.prototype.hasOwnProperty.call(overrides, "oven_mode")
+          ? overrides.oven_mode
+          : auto.oven_mode;
+      })
+      .filter((id) => !!id && id !== entityId);
+    fetchModeSpecs(this._hass, entityId, fallbackModes)
+      .then((specs) => {
+        this._modeSpecs.set(entityId, specs || {});
+        this._modeSpecsLoading.delete(entityId);
+        if (this.isConnected) this._render();
+      })
+      .catch(() => {
+        this._modeSpecs.set(entityId, {});
+        this._modeSpecsLoading.delete(entityId);
+      });
   }
 
   _detectedPrefixes() {
@@ -224,10 +274,105 @@ class OvenCardEditor extends HTMLElement {
       ].join("");
 
       const defaultsOpenAttr = this._openAdvanced[`defaults-${i}`] ? " open" : "";
-      const defaultsValue =
+      const configuredDefaults =
         cav && cav.mode_defaults && typeof cav.mode_defaults === "object"
-          ? JSON.stringify(cav.mode_defaults, null, 2)
-          : "";
+          ? cav.mode_defaults
+          : {};
+      const modeEntity = Object.prototype.hasOwnProperty.call(overrides, "oven_mode")
+        ? overrides.oven_mode
+        : autoResolved.oven_mode;
+      const modeState = modeEntity ? hass.states[modeEntity] : null;
+      this._ensureModeSpecs(modeEntity);
+      const modeSpecs = modeEntity ? this._modeSpecs.get(modeEntity) : null;
+      const rawModeOptions = Array.isArray(modeState && modeState.attributes && modeState.attributes.options)
+        ? modeState.attributes.options.filter((option) => {
+            const k = String(option).toLowerCase();
+            return k !== "no_operation" && k !== "nooperation" && !isAutocookMode(option);
+          })
+        : [];
+      const allModes = [...rawModeOptions];
+      for (const key of Object.keys(configuredDefaults)) {
+        if (!allModes.includes(key) && !isAutocookMode(key)) allModes.push(key);
+      }
+      allModes.sort((a, b) => modeOrderRank(a) - modeOrderRank(b));
+
+      const setpointEntity = Object.prototype.hasOwnProperty.call(overrides, "oven_setpoint")
+        ? overrides.oven_setpoint
+        : autoResolved.oven_setpoint;
+      const timeEntity = Object.prototype.hasOwnProperty.call(overrides, "cook_time")
+        ? overrides.cook_time
+        : autoResolved.cook_time;
+      const spAttrs =
+        (setpointEntity && hass.states[setpointEntity] && hass.states[setpointEntity].attributes) || {};
+      const timeAttrs =
+        (timeEntity && hass.states[timeEntity] && hass.states[timeEntity].attributes) || {};
+      const numAttr = (attrs, name) => {
+        const value = Number(attrs[name]);
+        return attrs[name] !== null && attrs[name] !== undefined && Number.isFinite(value) ? value : null;
+      };
+      const attrText = (attrs, name) => {
+        const value = numAttr(attrs, name);
+        return value !== null ? ` ${name}="${esc(value)}"` : "";
+      };
+      const spStep = numAttr(spAttrs, "step") || 5;
+      const timeStep = numAttr(timeAttrs, "step") || 5;
+      const spUnit = spAttrs.unit_of_measurement || "°C";
+      const timeUnit = timeAttrs.unit_of_measurement || L("minutes_short");
+      const defaultRows = allModes.map((mode) => {
+        const rawEntry = configuredDefaults[mode];
+        const entry =
+          typeof rawEntry === "number"
+            ? { temperature: rawEntry }
+            : rawEntry && typeof rawEntry === "object"
+              ? rawEntry
+              : {};
+        const defaults = modeSpecs
+          ? modeDefaultsForUnit(modeSpecs, mode, spUnit)
+          : null;
+        const defaultTemp =
+          defaults && typeof defaults.temperature === "number"
+            ? defaults.temperature
+            : null;
+        const defaultTime =
+          defaults && typeof defaults.minutes === "number"
+            ? defaults.minutes
+            : null;
+        const tempValue =
+          typeof entry.temperature === "number"
+            ? entry.temperature
+            : defaultTemp !== null
+              ? defaultTemp
+              : "";
+        const timeValue =
+          typeof entry.time === "number"
+            ? entry.time
+            : defaultTime !== null
+              ? defaultTime
+              : "";
+        const defaultTempAttr = defaultTemp !== null ? defaultTemp : "";
+        const defaultTimeAttr = defaultTime !== null ? defaultTime : "";
+        return `<div class="mode-default-row" data-mode="${esc(mode)}">
+          <span class="mode-default-name" title="${esc(mode)}">${esc(translateMode(hass, mode))}</span>
+          <div class="mode-default-field">
+            <input type="number" class="mode-default-input" data-cavity="${i}" data-mode="${esc(mode)}" data-mode-field="temperature" data-default-temperature="${esc(defaultTempAttr)}" value="${esc(tempValue)}" placeholder="—" step="${spStep}"${attrText(spAttrs, "min")}${attrText(spAttrs, "max")} aria-label="${esc(translateMode(hass, mode))} ${esc(L("editor_mode_defaults_temperature"))}">
+            <span class="mode-default-unit">${esc(spUnit)}</span>
+          </div>
+          <div class="mode-default-field">
+            <input type="number" class="mode-default-input" data-cavity="${i}" data-mode="${esc(mode)}" data-mode-field="time" data-default-time="${esc(defaultTimeAttr)}" value="${esc(timeValue)}" placeholder="—" step="${timeStep}"${attrText(timeAttrs, "min")}${attrText(timeAttrs, "max")} aria-label="${esc(translateMode(hass, mode))} ${esc(L("editor_mode_defaults_time"))}">
+            <span class="mode-default-unit">${esc(timeUnit)}</span>
+          </div>
+        </div>`;
+      }).join("");
+      const defaultsTableHTML = allModes.length
+        ? `<div class="mode-defaults-table">
+            <div class="mode-defaults-head">
+              <span>${esc(L("editor_mode_defaults_mode"))}</span>
+              <span>${esc(L("editor_mode_defaults_temperature"))}</span>
+              <span>${esc(L("editor_mode_defaults_time"))}</span>
+            </div>
+            ${defaultRows}
+          </div>`
+        : `<div class="hint">${esc(L("editor_mode_defaults_empty"))}</div>`;
 
       return `<div class="cavity-card">
         <div class="cavity-title">${esc(L("editor_cavity", { n: i + 1 }))}${nameValue ? ` · ${esc(nameValue)}` : ""}</div>
@@ -257,7 +402,7 @@ class OvenCardEditor extends HTMLElement {
         <details class="advanced" data-cavity="defaults-${i}"${defaultsOpenAttr}>
           <summary>${esc(L("editor_mode_defaults"))}</summary>
           <div class="hint" style="margin-bottom:8px;">${esc(L("editor_mode_defaults_hint"))}</div>
-          <textarea class="mode-defaults-input" data-cavity="${i}" rows="4" spellcheck="false">${esc(defaultsValue)}</textarea>
+          ${defaultsTableHTML}
         </details>
         <details class="advanced" data-cavity="${i}"${openAttr}>
           <summary>${esc(L("editor_advanced"))}</summary>
@@ -354,32 +499,61 @@ class OvenCardEditor extends HTMLElement {
       });
     }
 
-    root.querySelectorAll(".mode-defaults-input").forEach((textarea) => {
-      textarea.addEventListener("change", () => {
-        const i = Number(textarea.dataset.cavity);
+    root.querySelectorAll(".mode-default-input").forEach((input) => {
+      input.addEventListener("change", () => {
+        const i = Number(input.dataset.cavity);
+        const mode = input.dataset.mode;
+        const field = input.dataset.modeField;
+        if (!mode || !["temperature", "time"].includes(field)) return;
+        const raw = input.value.trim();
+        let value = null;
+        if (raw !== "" && Number.isFinite(Number(raw))) {
+          let result = Number(raw);
+          const minAttr = input.getAttribute("min");
+          const maxAttr = input.getAttribute("max");
+          const stepAttr = input.getAttribute("step");
+          const min = minAttr !== null && minAttr !== "" ? Number(minAttr) : -Infinity;
+          const max = maxAttr !== null && maxAttr !== "" ? Number(maxAttr) : Infinity;
+          if (Number.isFinite(min)) result = Math.max(min, result);
+          if (Number.isFinite(max)) result = Math.min(max, result);
+          const step = stepAttr !== null && stepAttr !== "" && stepAttr !== "any" ? Number(stepAttr) : 0;
+          if (Number.isFinite(step) && step > 0) {
+            const base = Number.isFinite(min) ? min : 0;
+            result = base + Math.round((result - base) / step) * step;
+          }
+          result = Math.round(result * 1000) / 1000;
+          if (Number.isFinite(min)) result = Math.max(min, result);
+          if (Number.isFinite(max)) result = Math.min(max, result);
+          value = result;
+        }
         const list = this._ensureConfigCavities();
         if (!list[i]) list[i] = {};
-        const raw = textarea.value.trim();
-        if (!raw) {
-          delete list[i].mode_defaults;
-          this._dispatch();
-          return;
+        if (!list[i].mode_defaults || typeof list[i].mode_defaults !== "object") {
+          list[i].mode_defaults = {};
         }
-        try {
-          const parsed = JSON.parse(raw);
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-            throw new Error("mode_defaults must be a JSON object");
-          }
-          list[i].mode_defaults = parsed;
-          this._dispatch();
-        } catch (err) {
-          // Keep the previous valid config and restore the textarea content.
-          const previous =
-            list[i].mode_defaults && typeof list[i].mode_defaults === "object"
-              ? JSON.stringify(list[i].mode_defaults, null, 2)
-              : "";
-          textarea.value = previous;
+        const defaults = list[i].mode_defaults;
+        const existing = defaults[mode];
+        const entry =
+          typeof existing === "number"
+            ? { temperature: existing }
+            : existing && typeof existing === "object"
+              ? { ...existing }
+              : {};
+        if (value === null) delete entry[field];
+        else entry[field] = value;
+        if (Object.keys(entry).length) defaults[mode] = entry;
+        else delete defaults[mode];
+        if (!Object.keys(defaults).length) delete list[i].mode_defaults;
+        if (value === null) {
+          const fallback =
+            field === "temperature"
+              ? input.dataset.defaultTemperature
+              : input.dataset.defaultTime;
+          input.value = fallback !== undefined && fallback !== "" ? fallback : "";
+        } else {
+          input.value = String(value);
         }
+        this._dispatch();
       });
     });
 
