@@ -1,3 +1,10 @@
+# [1.4.0](https://github.com/figorr/oven-card/compare/v1.3.0...v1.4.0) (2026-12-17)
+
+
+### Features
+
+* show scheduled cavities in glance mode and unknown panel times ([4323973](https://github.com/figorr/oven-card/commit/432397321e911cdbeafd5f21b7b28977110cdef2))
+
 # [1.3.0](https://github.com/figorr/oven-card/compare/v1.2.0...v1.3.0) (2026-12-17)
 
 
