@@ -140,5 +140,8 @@
   "editor_draft_mode": "Helper de mode (input_text)",
   "editor_draft_temperature": "Helper de temperatura (input_number)",
   "editor_draft_time": "Helper de temps (input_number)",
-  "editor_glance_mode": "Mode vista ràpida (només cavitats en funcionament)"
+  "editor_glance_mode": "Mode vista ràpida (només cavitats en funcionament)",
+  "status_scheduled": "Programat",
+  "editor_mode_defaults": "Valors per defecte de modes (JSON)",
+  "editor_mode_defaults_hint": "Opcional. Sobreescriu la temperatura i/o el temps per defecte de modes concrets. Exemple: {\"UpperConvection\": {\"temperature\": 220}, \"UpperAirFry\": {\"temperature\": 180, \"time\": 20}}"
 }

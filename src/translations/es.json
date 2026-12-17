@@ -140,5 +140,8 @@
   "editor_draft_mode": "Helper de modo (input_text)",
   "editor_draft_temperature": "Helper de temperatura (input_number)",
   "editor_draft_time": "Helper de tiempo (input_number)",
-  "editor_glance_mode": "Modo vista rápida (solo cavidades en funcionamiento)"
+  "editor_glance_mode": "Modo vista rápida (solo cavidades en funcionamiento)",
+  "status_scheduled": "Programado",
+  "editor_mode_defaults": "Valores por defecto de modos (JSON)",
+  "editor_mode_defaults_hint": "Opcional. Sobrescribe la temperatura y/o el tiempo por defecto de modos concretos. Ejemplo: {\"UpperConvection\": {\"temperature\": 220}, \"UpperAirFry\": {\"temperature\": 180, \"time\": 20}}"
 }

@@ -140,5 +140,8 @@
   "editor_draft_mode": "Draft mode helper (input_text)",
   "editor_draft_temperature": "Draft temperature helper (input_number)",
   "editor_draft_time": "Draft time helper (input_number)",
-  "editor_glance_mode": "Glance mode (only running cavities)"
+  "editor_glance_mode": "Glance mode (only running cavities)",
+  "status_scheduled": "Scheduled",
+  "editor_mode_defaults": "Per-mode defaults (JSON)",
+  "editor_mode_defaults_hint": "Optional. Overrides the default temperature and/or time for specific modes. Example: {\"UpperConvection\": {\"temperature\": 220}, \"UpperAirFry\": {\"temperature\": 180, \"time\": 20}}"
 }

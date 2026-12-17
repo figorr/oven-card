@@ -12,6 +12,8 @@ A custom [Home Assistant](https://www.home-assistant.io/) Lovelace card to monit
 - **Cooking controls**: cooking mode, temperature, cook time, Start and Stop. While idle, selections are a local draft that is only sent when Start is pressed; choosing a mode fills in the mode's default temperature and time from LocalThings' modeSpec when available, falling back to "Auto" (LocalThings default) otherwise. Settings stay editable while remote control is off, and if LocalThings rejects Start because Smart Control is off the card shows a clear message.
 - **No selection**: "No selection" / "Sin elección" is the default state of every idle cavity in every browser and device: no mode, 0 temperature, 0 cook time and Start disabled. A mode must be chosen explicitly on that device before Start becomes available.
 - **Shared multi-device draft (optional)**: with three Home Assistant helpers per cavity (`input_text` for the mode and two `input_number` helpers for temperature and time), idle selections sync across cards, views, mobile apps and browsers. "No selection" clears those helpers for every device. Without helpers, drafts stay local to each card instance as before.
+- **Scheduled cook detection**: when LocalThings reports `End` in the cavity state (delayed/scheduled cook waiting to start), the card shows the cavity as "Scheduled"/"Programado", displays the programmed mode, temperature and time from LocalThings, keeps Start disabled and enables Stop. Glance mode also shows scheduled cavities. LocalThings currently does not expose the scheduled finish time, so that value cannot be shown yet.
+- **Per-mode default temperature/time (optional)**: `mode_defaults` lets you override the defaults read from LocalThings' modeSpec for specific modes, for example to match the oven display's defaults (Convection 220 °C, Large Grill 200 °C, etc.). Values are set per cavity and can include `temperature`, `time` (minutes), or both.
 - **Glance mode (optional)**: a switch in the visual editor (`glance_mode: true` in YAML) keeps the header and shared oven section (door, divider, remote control, lock, lamp, sound, ambient light, etc.) and renders only cavities that are currently running (preheating, cooking or paused). While no cavity is running, only lamp, sound and ambient light controls remain visible; the rest of the common controls (fast preheat, natural steam, energy saving, diagnosis) appear again as soon as a cavity starts. Useful for overview dashboards that should only show the oven when it is on.
 - **Clock**: Home Assistant time is shown in the top-right corner along with the sync-clock button and its last-pressed time.
 - **Visual editor**: cavity count, name, entity prefix suggestions from detected LocalThings prefixes, optional extra controls toggle, shared entities and per-cavity entity overrides.
@@ -88,6 +90,36 @@ Per-cavity keys: `machine_state`, `cycle_active`, `oven_state`, `oven_mode`, `ov
 
 Shared entities are auto-detected from the first cavity prefix that has them (usually the upper/main device). For backward compatibility, shared overrides placed inside a cavity are still honoured until you move them to the top-level `entities` map.
 
+### Per-mode default temperature/time (optional)
+
+By default, choosing a mode fills temperature and time from LocalThings' `modeSpec`. If the oven display uses different defaults, override them per cavity with `mode_defaults`:
+
+```yaml
+cavities:
+  - name: Horno superior
+    prefix: horno_superior
+    mode_defaults:
+      UpperConvection:
+        temperature: 220
+      UpperLargeGrill:
+        temperature: 200
+      UpperTopConvection:
+        temperature: 180
+      UpperAirFry:
+        temperature: 180
+  - name: Horno inferior
+    prefix: horno_inferior
+    mode_defaults:
+      LowerConvection:
+        temperature: 160
+      LowerBottomConvection:
+        temperature: 200
+      LowerBottom:
+        temperature: 150
+```
+
+Each entry can set `temperature`, `time` (in minutes), or both. The mode key is the raw LocalThings mode token stored in the select entity. Custom overrides are used even when the LocalThings `modeSpec` snapshot is unavailable, and can also be edited as JSON in the visual editor under **Per-mode defaults (JSON)** inside each cavity.
+
 ### Shared multi-device draft (optional)
 
 By default, idle selections are a local draft of each card instance. To share them across cards, views, mobile devices and browsers, create Home Assistant helpers and point each cavity at them.
@@ -163,7 +195,7 @@ Notes:
 | --- | --- | --- | --- |
 | `title` | string | `OVEN` / `HORNO` | Card header title. |
 | `entities` | object | auto-detected | Top-level overrides for oven-wide (shared) entities. Empty string hides one. |
-| `cavities` | list | auto-detected | Up to two cavity definitions with `name`, `prefix`, per-cavity `entities` overrides and an optional `draft` block (`mode`, `temperature`, `time` helper entity IDs). |
+| `cavities` | list | auto-detected | Up to two cavity definitions with `name`, `prefix`, per-cavity `entities` overrides, an optional `draft` block (`mode`, `temperature`, `time` helper entity IDs) and optional `mode_defaults` overrides (`temperature` and/or `time` per mode token). |
 | `show_extras` | boolean | `true` | Show optional controls such as lamp, sound or energy saving in the shared section. |
 | `glance_mode` | boolean | `false` | Glance/overview mode: always show header and shared section, but render only cavities that are running (preheating, cooking or paused). Can be toggled in the visual editor. |
 | `setpoint_step` | number | entity `step` or 5 | Step used by the setpoint stepper. |
@@ -174,6 +206,7 @@ Notes:
 - **Remote control**: LocalThings reports a single oven-wide Smart Control (`remote_control`) binary sensor, shown as a concise "Remote control" / "Control remoto" status chip in the shared section. The chip is green when remote control is on and orange when off (off is a normal, non-error state). Mode, temperature and cook time can be edited in the card while remote control is off because the card keeps them as a local draft. Starting a cook requires remote control to be on: pressing Start calls LocalThings and, if the integration rejects it, the card shows a message explaining that remote control must be enabled. Stop stays available while a cavity is active, and lamp, sound and energy saving remain usable with remote control off.
 - **Draft selections and Start**: the card does not write idle mode, temperature or cook-time selections into the LocalThings entities. Without shared helpers, they exist only as a per-browser draft until Start is pressed; with shared helpers, they are stored in those Home Assistant helpers and synced across all clients. When a mode is chosen, the card reads the cached LocalThings snapshot (`localthings.read_resource`, read-only) to fill that mode's default temperature and cook time from its modeSpec and stores them in the draft; if that snapshot is unavailable (for example for a non-admin user or an older integration), the fields show "Auto" and LocalThings applies the mode defaults on Start. Start sends the draft atomically through the `localthings.start_cooking` service (`device_id`, `mode`, optional `temperature` and `duration`). If the mode draft is empty, Start is disabled and the start handler refuses to call LocalThings, so stale held choices inside LocalThings cannot start anything. If the LocalThings integration is older and does not provide the `start_cooking` service, the card falls back to writing the entities and pressing the start button.
 - **"No selection" and multi-device safety**: with shared helpers, "No selection" empties the mode helper and sets temperature/time helpers to 0, which all cards and devices see immediately; Start is disabled everywhere until a mode is chosen again. Active cooking clears the shared draft helpers so a later idle state starts clean. With local drafts, each idle cavity starts in "No selection" on every client and nothing is shared until Start. Existing held choices left by older versions of the card are ignored by the card while idle and never sent by Start; they can be cleared inside LocalThings by reloading the LocalThings integration or Home Assistant once. Local drafts are not persisted across page reloads; shared helper drafts live in Home Assistant.
+- **Scheduled waiting state**: LocalThings reports `End` on the cavity state while a delayed-start cook is programmed and waiting; the machine state may already read active. The card treats `oven_state = End` as scheduled, shows the raw mode/temperature/time from LocalThings and highlights the cavity as "Scheduled"/"Programado". Start is disabled and Stop is enabled to cancel the schedule. When the oven actually starts, the card switches to the normal preheating/cooking status. LocalThings' `finish_time` sensor is unknown during this waiting phase, so no scheduled finish time is shown yet.
 - **Glance mode**: enabled with `glance_mode: true` or the checkbox in the visual editor. The card header (title, clock and sync button) and the shared section (status chips and controls) are always shown; cavity sections are rendered only while preheating, cooking or paused. When both cavities are idle, only the header, the status chips and the lamp, sound and ambient light controls remain visible; the other common controls appear again when a cavity becomes active.
 - **Clock**: LocalThings syncs the oven clock through a write-only resource, so there is no readable oven clock entity. The card therefore shows Home Assistant's current time in the top-right corner, next to the sync button, and shows the button's last-pressed time once LocalThings has reported one. Pressing the button calls `button.press` on the sync-clock entity.
 - **Service calls**: the card uses `localthings.start_cooking` for idle starts, standard `button.press` for Stop and active-cavity controls, `select.select_option` / `number.set_value` for edits while running, and `switch.turn_on` / `switch.turn_off` / `button.press` for the shared controls.

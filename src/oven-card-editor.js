@@ -26,6 +26,13 @@ const EDITOR_STYLE = `
     color: var(--primary-text-color, #212121); outline: none; box-sizing: border-box;
   }
   input[type="text"]:focus, select:focus { border-color: var(--primary-color, #03a9f4); }
+  textarea.mode-defaults-input {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--divider-color, rgba(0,0,0,0.15));
+    border-radius: 6px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--card-background-color, var(--ha-card-background, #fff));
+    color: var(--primary-text-color, #212121); outline: none; box-sizing: border-box; resize: vertical;
+  }
+  textarea.mode-defaults-input:focus { border-color: var(--primary-color, #03a9f4); }
   .hint { font-size: 12px; color: var(--secondary-text-color, #727272); margin-top: 4px; line-height: 1.35; }
   .segmented {
     display: inline-flex; border: 1px solid var(--divider-color, rgba(0,0,0,0.15));
@@ -216,6 +223,12 @@ class OvenCardEditor extends HTMLElement {
         draftPicker("time", "input_number", "editor_draft_time"),
       ].join("");
 
+      const defaultsOpenAttr = this._openAdvanced[`defaults-${i}`] ? " open" : "";
+      const defaultsValue =
+        cav && cav.mode_defaults && typeof cav.mode_defaults === "object"
+          ? JSON.stringify(cav.mode_defaults, null, 2)
+          : "";
+
       return `<div class="cavity-card">
         <div class="cavity-title">${esc(L("editor_cavity", { n: i + 1 }))}${nameValue ? ` · ${esc(nameValue)}` : ""}</div>
         <div class="field-row">
@@ -240,6 +253,11 @@ class OvenCardEditor extends HTMLElement {
           <summary>${esc(L("editor_shared_draft"))}</summary>
           <div class="hint" style="margin-bottom:8px;">${esc(L("editor_shared_draft_hint"))}</div>
           ${draftRows}
+        </details>
+        <details class="advanced" data-cavity="defaults-${i}"${defaultsOpenAttr}>
+          <summary>${esc(L("editor_mode_defaults"))}</summary>
+          <div class="hint" style="margin-bottom:8px;">${esc(L("editor_mode_defaults_hint"))}</div>
+          <textarea class="mode-defaults-input" data-cavity="${i}" rows="4" spellcheck="false">${esc(defaultsValue)}</textarea>
         </details>
         <details class="advanced" data-cavity="${i}"${openAttr}>
           <summary>${esc(L("editor_advanced"))}</summary>
@@ -335,6 +353,35 @@ class OvenCardEditor extends HTMLElement {
         this._dispatch();
       });
     }
+
+    root.querySelectorAll(".mode-defaults-input").forEach((textarea) => {
+      textarea.addEventListener("change", () => {
+        const i = Number(textarea.dataset.cavity);
+        const list = this._ensureConfigCavities();
+        if (!list[i]) list[i] = {};
+        const raw = textarea.value.trim();
+        if (!raw) {
+          delete list[i].mode_defaults;
+          this._dispatch();
+          return;
+        }
+        try {
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new Error("mode_defaults must be a JSON object");
+          }
+          list[i].mode_defaults = parsed;
+          this._dispatch();
+        } catch (err) {
+          // Keep the previous valid config and restore the textarea content.
+          const previous =
+            list[i].mode_defaults && typeof list[i].mode_defaults === "object"
+              ? JSON.stringify(list[i].mode_defaults, null, 2)
+              : "";
+          textarea.value = previous;
+        }
+      });
+    });
 
     root.querySelectorAll(".name-input").forEach((input) => {
       input.addEventListener("change", () => {

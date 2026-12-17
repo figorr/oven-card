@@ -13,6 +13,7 @@ const STYLE = `
     --oc-radius: 16px;
     --oc-accent: var(--primary-color, #ff7043);
     --oc-green: #4caf50;
+    --oc-blue: #1e88e5;
     --oc-amber: #ff9800;
     --oc-red: #ff5722;
     --oc-muted: var(--secondary-text-color, #727272);
@@ -151,6 +152,7 @@ const STYLE = `
   }
   .cavity.status-ready { --oc-state: var(--oc-accent); }
   .cavity.status-preheat { --oc-state: var(--oc-amber); }
+  .cavity.status-scheduled { --oc-state: var(--oc-blue); }
   .cavity.status-cooking { --oc-state: var(--oc-red); }
   .cavity.status-pause { --oc-state: var(--oc-amber); }
   .cavity.status-finish { --oc-state: var(--oc-green); }
@@ -669,6 +671,7 @@ const EXTRA_BUTTONS = [
 const STATUS_ICONS = {
   idle: "mdi:power-standby",
   ready: "mdi:check-circle-outline",
+  scheduled: "mdi:calendar-clock",
   preheat: "mdi:thermometer-chevron-up",
   cooking: "mdi:fire",
   pause: "mdi:pause-circle-outline",
@@ -798,9 +801,11 @@ class OvenCard extends HTMLElement {
     const ovenRaw = val("oven_state");
     const machineRaw = val("machine_state");
     const cycleRaw = val("cycle_active");
+    const ovenLower = String(ovenRaw || "").toLowerCase();
     return (
-      ovenRaw === "preheat" ||
-      ovenRaw === "cooking" ||
+      ovenLower === "end" ||
+      ovenLower === "preheat" ||
+      ovenLower === "cooking" ||
       machineRaw === "active" ||
       cycleRaw === "on" ||
       machineRaw === "pause"
@@ -847,11 +852,39 @@ class OvenCard extends HTMLElement {
                 : "",
         };
         const hasSharedDraft = !!(draft.mode && draft.temperature && draft.time);
+        const rawModeDefaults =
+          def && def.mode_defaults && typeof def.mode_defaults === "object"
+            ? def.mode_defaults
+            : null;
+        const modeDefaults = {};
+        if (rawModeDefaults) {
+          for (const [modeName, raw] of Object.entries(rawModeDefaults)) {
+            if (!modeName || raw === null || raw === undefined) continue;
+            const entry = {};
+            if (typeof raw === "number" && Number.isFinite(raw)) {
+              entry.temperature = raw;
+            } else if (typeof raw === "object") {
+              const temp = Number(raw.temperature);
+              if (raw.temperature !== null && raw.temperature !== undefined && Number.isFinite(temp)) {
+                entry.temperature = temp;
+              }
+              const rawTime = raw.time !== undefined ? raw.time : raw.minutes;
+              const mins = Number(rawTime);
+              if (rawTime !== null && rawTime !== undefined && Number.isFinite(mins)) {
+                entry.minutes = mins;
+              }
+            }
+            if (Object.keys(entry).length) {
+              modeDefaults[modeName] = entry;
+            }
+          }
+        }
         return {
           name,
           prefix,
           entities,
           draft: hasSharedDraft ? draft : null,
+          modeDefaults: Object.keys(modeDefaults).length ? modeDefaults : null,
         };
       })
       .filter((cavity) => Object.values(cavity.entities).some((id) => !!id));
@@ -1114,6 +1147,10 @@ class OvenCard extends HTMLElement {
     const ovenRaw = val("oven_state");
     const machineRaw = val("machine_state");
     const cycleRaw = val("cycle_active");
+    const ovenRawLower = String(ovenRaw || "").toLowerCase();
+    // LocalThings reports "End" on /oven/vs/0 while a delayed/scheduled cook
+    // is waiting for its start time, potentially with machine_state active.
+    const scheduled = ovenRawLower === "end";
     const remoteStateObj = sharedEnts.remote_control
       ? hass.states[sharedEnts.remote_control] || null
       : null;
@@ -1128,17 +1165,19 @@ class OvenCard extends HTMLElement {
     }
 
     const running =
-      ovenRaw === "preheat" ||
-      ovenRaw === "cooking" ||
-      machineRaw === "active" ||
-      cycleRaw === "on";
-    const paused = !running && machineRaw === "pause";
+      !scheduled &&
+      (ovenRawLower === "preheat" ||
+        ovenRawLower === "cooking" ||
+        machineRaw === "active" ||
+        cycleRaw === "on");
+    const paused = !scheduled && !running && machineRaw === "pause";
     const active = running || paused;
+    const occupied = active || scheduled;
     const draftKey = this._draftKey(ents);
     const sharedDraft = cavity.draft || null;
-    const useDraft = !active && !!ents.oven_mode;
+    const useDraft = !occupied && !!ents.oven_mode;
     if (!useDraft) this._drafts.delete(draftKey);
-    if (active) {
+    if (occupied) {
       if (sharedDraft && !this._sharedActiveClearing.has(sharedDraft.mode)) {
         this._sharedActiveClearing.add(sharedDraft.mode);
         this._writeSharedDraft(sharedDraft, "", 0, 0).catch(() => {});
@@ -1162,11 +1201,12 @@ class OvenCard extends HTMLElement {
 
     let statusKey = "idle";
     if (allUnavailable) statusKey = "unavailable";
+    else if (scheduled) statusKey = "scheduled";
     else if (paused) statusKey = "pause";
-    else if (ovenRaw === "preheat") statusKey = "preheat";
+    else if (ovenRawLower === "preheat") statusKey = "preheat";
     else if (running) statusKey = "cooking";
-    else if (ovenRaw === "finish") statusKey = "finish";
-    else if (ovenRaw === "ready") statusKey = "ready";
+    else if (ovenRawLower === "finish") statusKey = "finish";
+    else if (ovenRawLower === "ready") statusKey = "ready";
 
     const statusIcon = STATUS_ICONS[statusKey] || STATUS_ICONS.idle;
     const statusEntityId = ents.oven_state || ents.machine_state || "";
@@ -1361,7 +1401,7 @@ class OvenCard extends HTMLElement {
       const actions = [];
       if (hasStart) {
         const startState = hass.states[ents.start];
-        const startDisabled = !startState || active || noSelection;
+        const startDisabled = !startState || active || scheduled || noSelection;
         const helperAttrs = useSharedDraft
           ? ` data-helper-mode="${esc(sharedDraft.mode)}" data-helper-temperature="${esc(sharedDraft.temperature)}" data-helper-time="${esc(sharedDraft.time)}"`
           : "";
@@ -1372,7 +1412,7 @@ class OvenCard extends HTMLElement {
       }
       if (hasStop) {
         const stopState = hass.states[ents.stop];
-        const stopDisabled = !stopState || !active;
+        const stopDisabled = !stopState || !occupied;
         actions.push(`<button type="button" class="btn-action btn-stop" data-action="press" data-entity="${esc(ents.stop)}" ${stopDisabled ? "disabled" : ""}>
           <ha-icon icon="mdi:stop"></ha-icon>
           <span>${esc(L("stop"))}</span>
@@ -1392,7 +1432,7 @@ class OvenCard extends HTMLElement {
       </div>`;
     }
 
-    return `<section class="cavity status-${statusKey}${active ? " is-active" : ""}">
+    return `<section class="cavity status-${statusKey}${occupied ? " is-active" : ""}">
       <div class="cavity-head">
         <span class="cavity-name">${esc(cavity.name)}</span>
         <span class="status-pill"${statusMoreInfo}>
@@ -1643,6 +1683,15 @@ class OvenCard extends HTMLElement {
     };
   }
 
+  _customModeDefault(modeDefaults, mode) {
+    if (!modeDefaults || !mode) return null;
+    if (modeDefaults[mode]) return modeDefaults[mode];
+    const blank = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const normalized = blank(mode);
+    const key = Object.keys(modeDefaults).find((name) => blank(name) === normalized);
+    return key ? modeDefaults[key] : null;
+  }
+
   async _getModeDefaults(entityId, mode, setpointEntity) {
     if (!mode || mode === NONE_OPTION) return null;
     let specs = this._modeSpecs.get(entityId);
@@ -1655,7 +1704,21 @@ class OvenCard extends HTMLElement {
       setpointEntity && this._hass ? this._hass.states[setpointEntity] : null;
     const unit =
       (spState && spState.attributes && spState.attributes.unit_of_measurement) || "";
-    return this._modeDefaultsForUnit(specs, mode, unit);
+    let defaults = this._modeDefaultsForUnit(specs, mode, unit);
+    const cavity = this._resolveState().cavities.find(
+      (item) => item.entities && item.entities.oven_mode === entityId
+    );
+    const custom = cavity ? this._customModeDefault(cavity.modeDefaults, mode) : null;
+    if (custom) {
+      defaults = defaults || { temperature: null, minutes: null };
+      if (typeof custom.temperature === "number") {
+        defaults.temperature = custom.temperature;
+      }
+      if (typeof custom.minutes === "number") {
+        defaults.minutes = custom.minutes;
+      }
+    }
+    return defaults;
   }
 
   async _loadModeDefaults(entityId, draftKey, mode) {
