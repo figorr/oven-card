@@ -1,3 +1,10 @@
+# [1.3.0](https://github.com/figorr/oven-card/compare/v1.2.0...v1.3.0) (2026-12-17)
+
+
+### Features
+
+* add timer-based delayed start and finish time editor ([b6e0518](https://github.com/figorr/oven-card/commit/b6e0518240563dd11594763de62cc3561c98d2e8))
+
 # [1.2.0](https://github.com/figorr/oven-card/compare/v1.1.0...v1.2.0) (2026-12-17)
 
 
