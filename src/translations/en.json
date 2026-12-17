@@ -161,5 +161,6 @@
   "schedule_error_time": "Invalid finish time.",
   "schedule_error_failed": "Could not start the timer.",
   "schedule_confirm": "Confirm",
-  "start_at": "Start"
+  "start_at": "Start",
+  "schedule_time_unknown": "LocalThings does not expose the start and finish times programmed from the oven panel."
 }

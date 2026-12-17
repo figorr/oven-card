@@ -161,5 +161,6 @@
   "schedule_error_time": "Hora de finalització no vàlida.",
   "schedule_error_failed": "No s'ha pogut iniciar el temporitzador.",
   "schedule_confirm": "Confirmar",
-  "start_at": "Inici"
+  "start_at": "Inici",
+  "schedule_time_unknown": "LocalThings no exposa les hores d'inici i fi programades des del panell del forn."
 }

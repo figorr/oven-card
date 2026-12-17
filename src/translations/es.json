@@ -161,5 +161,6 @@
   "schedule_error_time": "Hora de finalización no válida.",
   "schedule_error_failed": "No se pudo iniciar el temporizador.",
   "schedule_confirm": "Confirmar",
-  "start_at": "Inicio"
+  "start_at": "Inicio",
+  "schedule_time_unknown": "LocalThings no expone las horas de inicio y fin programadas desde el panel del horno."
 }

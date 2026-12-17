@@ -991,6 +991,16 @@ class OvenCard extends HTMLElement {
 
   _isCavityActive(cavity) {
     if (!this._hass || !cavity || !cavity.entities) return false;
+    const timerId = cavity.draft && cavity.draft.timer;
+    if (timerId) {
+      const timerObj = this._hass.states[timerId];
+      if (
+        timerObj &&
+        (timerObj.state === "active" || timerObj.state === "paused")
+      ) {
+        return true;
+      }
+    }
     const ents = cavity.entities;
     const val = (key) => {
       const id = ents[key];
@@ -1536,15 +1546,28 @@ class OvenCard extends HTMLElement {
         </div>`);
       }
     }
-    if (ents.finish_time) {
-      const finishText = this._formatFinishTime(val("finish_time"));
-      if (finishText) {
-        facts.push(`<div class="fact">
-          <ha-icon icon="mdi:clock-outline"></ha-icon>
-          <span class="fact-label">${esc(L("finish_at"))}</span>
-          <span class="fact-value">${esc(finishText)}</span>
-        </div>`);
-      }
+    const ovenFinishText = ents.finish_time
+      ? this._formatFinishTime(val("finish_time"))
+      : null;
+    if (ovenFinishText && !scheduledByOven) {
+      facts.push(`<div class="fact">
+        <ha-icon icon="mdi:clock-outline"></ha-icon>
+        <span class="fact-label">${esc(L("finish_at"))}</span>
+        <span class="fact-value">${esc(ovenFinishText)}</span>
+      </div>`);
+    }
+    if (scheduledByOven) {
+      const unknownTitle = L("schedule_time_unknown");
+      facts.push(`<div class="fact" title="${esc(unknownTitle)}">
+        <ha-icon icon="mdi:play-circle-outline"></ha-icon>
+        <span class="fact-label">${esc(L("start_at"))}</span>
+        <span class="fact-value">—</span>
+      </div>`);
+      facts.push(`<div class="fact" title="${esc(unknownTitle)}">
+        <ha-icon icon="mdi:calendar-clock"></ha-icon>
+        <span class="fact-label">${esc(L("finish_at"))}</span>
+        <span class="fact-value">${esc(ovenFinishText || "—")}</span>
+      </div>`);
     }
     if (timerActive && timerStateObj) {
       const finishesRaw =

@@ -16,7 +16,7 @@ Oven Card is a custom card for Home Assistant that provides a clear, visual inte
 - Scheduled cook detection: LocalThings `End` state shown as "Scheduled"/"Programado" with the programmed mode, temperature and time, Start disabled and Stop enabled
 - Optional per-mode default temperature/time overrides (`mode_defaults`) to match the oven display's defaults; the visual editor prefills LocalThings modeSpec values and hides non-configurable modes like Autocook
 - Timer toggle on the cook-time field to start with the oven's 23:59 maximum ("Indefinido"), with safe restrictions once cooking has started
-- Optional glance mode: header and shared status chips always visible, only running cavities shown; while idle only lamp, sound and ambient light controls remain
+- Optional glance mode: header and shared status chips always visible, only running or scheduled cavities shown; while idle only lamp, sound and ambient light controls remain
 - Running cavities highlighted with a tinted background, coloured edge and pulsing status icon
 - Header clock with sync-clock button and last sync time
 - Safety and status indicators: alarm code and food probe
