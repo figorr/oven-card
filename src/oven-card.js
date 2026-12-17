@@ -672,6 +672,106 @@ const STYLE = `
     opacity: 0.45;
     cursor: default;
   }
+  .btn-schedule {
+    background: color-mix(in srgb, var(--oc-blue) 12%, transparent);
+    color: var(--oc-blue);
+  }
+  .btn-schedule:not(:disabled):hover {
+    background: var(--oc-blue);
+    color: #fff;
+  }
+  .btn-schedule:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .btn-schedule.is-pending {
+    background: var(--oc-blue);
+    color: #fff;
+  }
+  .schedule-editor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--oc-blue) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--oc-blue) 30%, transparent);
+  }
+  .schedule-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--oc-muted);
+  }
+  .schedule-time-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .schedule-time-part {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 38px;
+    padding: 0 4px 0 6px;
+    border-radius: 9px;
+    border: 1px solid var(--oc-border);
+    background: var(--oc-input-bg);
+    box-sizing: border-box;
+  }
+  .schedule-time-part:focus-within {
+    border-color: var(--oc-blue);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--oc-blue) 20%, transparent);
+  }
+  .schedule-time-input {
+    width: 28px;
+    border: none;
+    background: transparent;
+    color: var(--oc-text);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    text-align: center;
+    outline: none;
+    padding: 0;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  .schedule-time-input::-webkit-outer-spin-button,
+  .schedule-time-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  .schedule-time-arrows {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .schedule-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 15px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--oc-accent);
+    cursor: pointer;
+  }
+  .schedule-arrow ha-icon { --mdc-icon-size: 15px; pointer-events: none; }
+  .schedule-arrow:hover { background: color-mix(in srgb, var(--oc-accent) 12%, transparent); }
+  .schedule-arrow:active { background: color-mix(in srgb, var(--oc-accent) 22%, transparent); }
+  .schedule-time-unit {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--oc-muted);
+  }
   .cavity.is-active .btn-stop:not(:disabled) {
     background: var(--oc-red);
     color: #fff;
@@ -740,6 +840,8 @@ const STYLE = `
     .steppers { grid-template-columns: 1fr; }
     .time-step-btn { width: 28px; }
     .time-input { max-width: 46px; font-size: 16px; }
+    .btn-action { padding: 9px 8px; font-size: 12px; gap: 4px; }
+    .btn-action ha-icon { --mdc-icon-size: 16px; }
     .gauge { width: 102px; height: 102px; flex-basis: 102px; }
     .gauge-temp { font-size: 23px; }
   }
@@ -795,6 +897,7 @@ class OvenCard extends HTMLElement {
     this._modeSpecs = new Map();
     this._sharedDraftTokens = new Map();
     this._timerTokens = new Map();
+    this._scheduleUI = new Map();
     this._sharedActiveClearing = new Set();
     this._deviceIdCache = new Map();
     this._startingKeys = new Set();
@@ -946,6 +1049,8 @@ class OvenCard extends HTMLElement {
               : typeof rawDraft.cook_time === "string"
                 ? rawDraft.cook_time.trim()
                 : "",
+          timer:
+            typeof rawDraft.timer === "string" ? rawDraft.timer.trim() : "",
         };
         const hasSharedDraft = !!(draft.mode && draft.temperature && draft.time);
         const rawModeDefaults =
@@ -1246,7 +1351,14 @@ class OvenCard extends HTMLElement {
     const ovenRawLower = String(ovenRaw || "").toLowerCase();
     // LocalThings reports "End" on /oven/vs/0 while a delayed/scheduled cook
     // is waiting for its start time, potentially with machine_state active.
-    const scheduled = ovenRawLower === "end";
+    const scheduledByOven = ovenRawLower === "end";
+    const sharedDraft = cavity.draft || null;
+    const timerId = sharedDraft && sharedDraft.timer ? sharedDraft.timer : "";
+    const timerStateObj = timerId ? hass.states[timerId] || null : null;
+    const timerState = timerStateObj ? timerStateObj.state : "";
+    const timerActive =
+      !!timerId && (timerState === "active" || timerState === "paused");
+    const scheduled = scheduledByOven || timerActive;
     const remoteStateObj = sharedEnts.remote_control
       ? hass.states[sharedEnts.remote_control] || null
       : null;
@@ -1270,10 +1382,10 @@ class OvenCard extends HTMLElement {
     const active = running || paused;
     const occupied = active || scheduled;
     const draftKey = this._draftKey(ents);
-    const sharedDraft = cavity.draft || null;
-    const useDraft = !occupied && !!ents.oven_mode;
+    if (timerActive) this._scheduleUI.delete(draftKey);
+    const useDraft = !active && !scheduledByOven && !!ents.oven_mode;
     if (!useDraft) this._drafts.delete(draftKey);
-    if (occupied) {
+    if (active || scheduledByOven) {
       if (sharedDraft && !this._sharedActiveClearing.has(sharedDraft.mode)) {
         this._sharedActiveClearing.add(sharedDraft.mode);
         this._writeSharedDraft(sharedDraft, "", 0, 0).catch(() => {});
@@ -1302,6 +1414,32 @@ class OvenCard extends HTMLElement {
       ((rawCookTimeNum !== null && rawCookTimeNum >= INDEFINITE_MINUTES) ||
         (opNum !== null && opNum >= INDEFINITE_MINUTES));
     const indefinite = draftIndefinite || activeIndefinite;
+
+    let schedulePending = false;
+    if (useDraft && !timerActive) {
+      const ui = this._scheduleUI.get(draftKey);
+      if (ui && ui.open) {
+        if (noSelection || indefinite || !hasDraftMode) {
+          this._scheduleUI.delete(draftKey);
+        } else {
+          schedulePending = true;
+        }
+      }
+    }
+    const scheduleUI = schedulePending
+      ? this._scheduleUI.get(draftKey) || null
+      : null;
+    const controlsLocked = timerActive || schedulePending;
+    const canSchedule =
+      useSharedDraft &&
+      !!(sharedDraft && sharedDraft.timer) &&
+      hasDraftMode &&
+      !noSelection &&
+      !indefinite &&
+      typeof draft.cookTime === "number" &&
+      draft.cookTime > 0 &&
+      draft.cookTime < INDEFINITE_MINUTES &&
+      typeof draft.setpoint === "number";
 
     const knownStates = [machineRaw, ovenRaw, cycleRaw].filter((v) => v !== null);
     const allUnavailable =
@@ -1408,6 +1546,41 @@ class OvenCard extends HTMLElement {
         </div>`);
       }
     }
+    if (timerActive && timerStateObj) {
+      const finishesRaw =
+        timerStateObj.attributes && timerStateObj.attributes.finishes_at;
+      if (typeof finishesRaw === "string") {
+        const startAt = new Date(finishesRaw);
+        if (!Number.isNaN(startAt.getTime())) {
+          const roundedStart = new Date(startAt.getTime());
+          if (roundedStart.getSeconds() >= 30) {
+            roundedStart.setMinutes(roundedStart.getMinutes() + 1);
+          }
+          roundedStart.setSeconds(0, 0);
+          const startText = this._formatScheduledTime(startAt);
+          if (startText) {
+            facts.push(`<div class="fact">
+              <ha-icon icon="mdi:play-circle-outline"></ha-icon>
+              <span class="fact-label">${esc(L("start_at"))}</span>
+              <span class="fact-value">${esc(startText)}</span>
+            </div>`);
+          }
+          const cookMinutes =
+            draft && typeof draft.cookTime === "number" ? draft.cookTime : 0;
+          const finishAt = new Date(
+            roundedStart.getTime() + cookMinutes * 60000
+          );
+          const finishText = this._formatScheduledTime(finishAt);
+          if (finishText) {
+            facts.push(`<div class="fact">
+              <ha-icon icon="mdi:calendar-clock"></ha-icon>
+              <span class="fact-label">${esc(L("finish_at"))}</span>
+              <span class="fact-value">${esc(finishText)}</span>
+            </div>`);
+          }
+        }
+      }
+    }
 
     // Chips (secondary status)
     const chips = [];
@@ -1473,21 +1646,29 @@ class OvenCard extends HTMLElement {
             helperMode: useSharedDraft ? sharedDraft.mode : "",
             helperTemperature: useSharedDraft ? sharedDraft.temperature : "",
             helperTime: useSharedDraft ? sharedDraft.time : "",
+            disabled: controlsLocked,
           })
         : "";
       const steppers = [];
       if (hasSetpoint) {
         const helperEntity = useSharedDraft ? sharedDraft.temperature : "";
-        const spOptions = !useDraft
-          ? {}
-          : noSelection
-            ? { locked: true, displayValue: 0, draftKey, helperEntity }
-            : {
-                displayValue: draft.setpoint === null ? "" : draft.setpoint,
-                placeholder: L("auto_value"),
-                draftKey,
-                helperEntity,
-              };
+        let spOptions;
+        if (!useDraft) {
+          spOptions = {};
+        } else {
+          const spValue = noSelection
+            ? 0
+            : draft && draft.setpoint !== null
+              ? draft.setpoint
+              : "";
+          spOptions = {
+            locked: controlsLocked || noSelection,
+            displayValue: spValue,
+            draftKey,
+            helperEntity,
+          };
+          if (!spOptions.locked) spOptions.placeholder = L("auto_value");
+        }
         steppers.push(
           this._stepperHTML(
             ents.oven_setpoint,
@@ -1500,7 +1681,7 @@ class OvenCard extends HTMLElement {
       }
       if (hasCookTime) {
         const helperEntity = useSharedDraft ? sharedDraft.time : "";
-        const timerDisabled = useDraft ? noSelection : scheduled || !indefinite;
+        const timerDisabled = controlsLocked || (useDraft ? noSelection : scheduled || !indefinite);
         const timerClass = noSelection
           ? "is-disabled"
           : indefinite
@@ -1515,11 +1696,13 @@ class OvenCard extends HTMLElement {
           noSelection || indefinite ? L("timer_no_time") : L("timer_timed");
         let timerTitle;
         if (useDraft) {
-          timerTitle = noSelection
-            ? L("timer_no_time")
-            : indefinite
-              ? L("timer_set_time")
-              : L("timer_no_time");
+          timerTitle = controlsLocked
+            ? L("timer_locked")
+            : noSelection
+              ? L("timer_no_time")
+              : indefinite
+                ? L("timer_set_time")
+                : L("timer_no_time");
         } else {
           timerTitle =
             indefinite && !scheduled ? L("timer_set_time") : L("timer_locked");
@@ -1550,7 +1733,7 @@ class OvenCard extends HTMLElement {
           }
         }
         const timeOptions = {
-          locked: indefinite || noSelection,
+          locked: controlsLocked || indefinite || noSelection,
           draftKey: useDraft ? draftKey : null,
           helperEntity,
           hoursValue: timeHours,
@@ -1562,21 +1745,42 @@ class OvenCard extends HTMLElement {
         );
       }
       const actions = [];
+      const helperAttrs = useSharedDraft
+        ? ` data-helper-mode="${esc(sharedDraft.mode)}" data-helper-temperature="${esc(sharedDraft.temperature)}" data-helper-time="${esc(sharedDraft.time)}"`
+        : "";
       if (hasStart) {
         const startState = hass.states[ents.start];
-        const startDisabled = !startState || active || scheduled || noSelection;
-        const helperAttrs = useSharedDraft
-          ? ` data-helper-mode="${esc(sharedDraft.mode)}" data-helper-temperature="${esc(sharedDraft.temperature)}" data-helper-time="${esc(sharedDraft.time)}"`
-          : "";
+        const startDisabled =
+          !startState || active || scheduled || noSelection || schedulePending;
         actions.push(`<button type="button" class="btn-action btn-start" data-action="start" data-entity="${esc(ents.start)}" data-draft-key="${esc(draftKey)}" data-mode-entity="${esc(ents.oven_mode || "")}" data-setpoint-entity="${esc(ents.oven_setpoint || "")}" data-time-entity="${esc(ents.cook_time || "")}"${helperAttrs} ${startDisabled ? "disabled" : ""}>
           <ha-icon icon="mdi:play"></ha-icon>
           <span>${esc(L("start"))}</span>
         </button>`);
       }
+      if (sharedDraft && sharedDraft.timer) {
+        const scheduleDisabled = timerActive || (!schedulePending && !canSchedule);
+        const scheduleAction = schedulePending
+          ? "confirm-schedule"
+          : "schedule-finish";
+        const scheduleLabel = schedulePending
+          ? L("schedule_confirm")
+          : L("schedule_finish");
+        const scheduleIcon = schedulePending
+          ? "mdi:check"
+          : "mdi:calendar-clock";
+        actions.push(`<button type="button" class="btn-action btn-schedule${schedulePending ? " is-pending" : ""}" data-action="${scheduleAction}" data-draft-key="${esc(draftKey)}" data-timer="${esc(timerId)}" data-helper-time="${esc(useSharedDraft ? sharedDraft.time : "")}" data-cook-minutes="${esc(draft && typeof draft.cookTime === "number" ? draft.cookTime : "")}" ${scheduleDisabled ? "disabled" : ""}>
+          <ha-icon icon="${scheduleIcon}"></ha-icon>
+          <span>${esc(scheduleLabel)}</span>
+        </button>`);
+      }
       if (hasStop) {
         const stopState = hass.states[ents.stop];
-        const stopDisabled = !stopState || !occupied;
-        actions.push(`<button type="button" class="btn-action btn-stop" data-action="press" data-entity="${esc(ents.stop)}" ${stopDisabled ? "disabled" : ""}>
+        const stopDisabled = !stopState || !(occupied || schedulePending);
+        const cancelAttrs =
+          timerActive || schedulePending
+            ? ` data-action="cancel-schedule" data-timer-active="${timerActive ? "true" : "false"}" data-timer="${esc(timerId)}" data-draft-key="${esc(draftKey)}"${helperAttrs}`
+            : ` data-action="press" data-entity="${esc(ents.stop)}"`;
+        actions.push(`<button type="button" class="btn-action btn-stop"${cancelAttrs} ${stopDisabled ? "disabled" : ""}>
           <ha-icon icon="mdi:stop"></ha-icon>
           <span>${esc(L("stop"))}</span>
         </button>`);
@@ -1587,11 +1791,51 @@ class OvenCard extends HTMLElement {
         (this._startError.key !== "start_remote_off" || remoteOff)
           ? this._startError.key
           : null;
+      let scheduleHours = "0";
+      let scheduleMinutes = "0";
+      if (schedulePending && scheduleUI) {
+        const validTime = /^\d{2}:\d{2}$/.test(String(scheduleUI.time || ""))
+          ? String(scheduleUI.time)
+          : this._defaultScheduleTime(
+              draft && typeof draft.cookTime === "number" ? draft.cookTime : 30
+            );
+        const [h, m] = validTime.split(":").map(Number);
+        scheduleHours = String(Math.max(0, Math.min(23, h || 0)));
+        scheduleMinutes = String(Math.max(0, Math.min(59, m || 0)));
+      }
+      const scheduleRowHTML =
+        schedulePending && scheduleUI
+          ? `<div class="schedule-editor" data-draft-key="${esc(draftKey)}">
+              <span class="schedule-label">${esc(L("schedule_finish_at"))}</span>
+              <div class="schedule-time-controls">
+                <div class="schedule-time-part">
+                  <input type="number" class="schedule-time-input" data-part="hours" min="0" max="23" step="1" value="${esc(scheduleHours)}" aria-label="${esc(L("schedule_finish_at"))} (${esc(L("hours_short"))})">
+                  <div class="schedule-time-arrows">
+                    <button type="button" class="schedule-arrow" data-action="schedule-time-step" data-part="hours" data-dir="1" aria-label="${esc(L("schedule_finish_at"))} ${esc(L("hours_short"))} +"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+                    <button type="button" class="schedule-arrow" data-action="schedule-time-step" data-part="hours" data-dir="-1" aria-label="${esc(L("schedule_finish_at"))} ${esc(L("hours_short"))} −"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+                  </div>
+                  <span class="schedule-time-unit">${esc(L("hours_short"))}</span>
+                </div>
+                <div class="schedule-time-part">
+                  <input type="number" class="schedule-time-input" data-part="minutes" min="0" max="59" step="1" value="${esc(scheduleMinutes)}" aria-label="${esc(L("schedule_finish_at"))} (${esc(L("minutes_short"))})">
+                  <div class="schedule-time-arrows">
+                    <button type="button" class="schedule-arrow" data-action="schedule-time-step" data-part="minutes" data-dir="1" aria-label="${esc(L("schedule_finish_at"))} ${esc(L("minutes_short"))} +"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+                    <button type="button" class="schedule-arrow" data-action="schedule-time-step" data-part="minutes" data-dir="-1" aria-label="${esc(L("schedule_finish_at"))} ${esc(L("minutes_short"))} −"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+                  </div>
+                  <span class="schedule-time-unit">${esc(L("minutes_short"))}</span>
+                </div>
+              </div>
+            </div>`
+          : "";
+      const scheduleErrorKey =
+        scheduleUI && scheduleUI.error ? scheduleUI.error : null;
       controlsHTML = `<div class="controls">
         ${modeHTML}
         ${steppers.length ? `<div class="steppers">${steppers.join("")}</div>` : ""}
         ${actions.length ? `<div class="actions">${actions.join("")}</div>` : ""}
+        ${scheduleRowHTML}
         ${startErrorKey ? `<div class="control-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(startErrorKey))}</span></div>` : ""}
+        ${scheduleErrorKey ? `<div class="control-error schedule-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(scheduleErrorKey))}</span></div>` : ""}
       </div>`;
     }
 
@@ -2028,6 +2272,15 @@ class OvenCard extends HTMLElement {
     }
   }
 
+  _formatScheduledTime(date) {
+    const rounded = new Date(date.getTime());
+    if (rounded.getSeconds() >= 30) {
+      rounded.setMinutes(rounded.getMinutes() + 1);
+    }
+    rounded.setSeconds(0, 0);
+    return this._formatFinishTime(rounded.toISOString());
+  }
+
   _displayOption(translationKey, value) {
     if (value === null || value === undefined) return "";
     if (translationKey === "oven_mode") {
@@ -2373,6 +2626,194 @@ class OvenCard extends HTMLElement {
     return Math.max(0, Math.min(max, Math.round(Number(raw))));
   }
 
+  _defaultScheduleTime(cookMinutes) {
+    const now = new Date();
+    const total =
+      (((now.getHours() * 60 + now.getMinutes() + cookMinutes) % 1440) + 1440) %
+      1440;
+    const hours = Math.floor(total / 60);
+    const minutes = total % 60;
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  }
+
+  _openSchedule(button) {
+    if (!this._hass || !button) return;
+    const draftKey = button.dataset.draftKey || "";
+    const cookMinutes = Number(button.dataset.cookMinutes);
+    if (!draftKey || !Number.isFinite(cookMinutes) || cookMinutes <= 0) return;
+    this._scheduleUI.set(draftKey, {
+      open: true,
+      time: this._defaultScheduleTime(cookMinutes),
+      error: null,
+    });
+    this._startError = null;
+    this._lastSignature = null;
+    this._render();
+  }
+
+  _readScheduleEditorTime(editor, draftKey) {
+    const hoursEl = editor.querySelector(
+      'input.schedule-time-input[data-part="hours"]'
+    );
+    const minutesEl = editor.querySelector(
+      'input.schedule-time-input[data-part="minutes"]'
+    );
+    const hours = this._parseTimePart(hoursEl, 23);
+    const mins = this._parseTimePart(minutesEl, 59);
+    if (hoursEl) hoursEl.value = String(hours);
+    if (minutesEl) minutesEl.value = String(mins);
+    const time = `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+    const ui = this._scheduleUI.get(draftKey);
+    if (ui) {
+      ui.time = time;
+      ui.error = null;
+      this._scheduleUI.set(draftKey, ui);
+    }
+    const errorEl =
+      editor.parentElement &&
+      editor.parentElement.querySelector(".schedule-error");
+    if (errorEl) errorEl.remove();
+    return time;
+  }
+
+  _stepScheduleTime(button) {
+    if (!button) return;
+    const editor =
+      typeof button.closest === "function"
+        ? button.closest(".schedule-editor")
+        : null;
+    if (!editor) return;
+    const draftKey = editor.dataset.draftKey || "";
+    const part = button.dataset.part;
+    const dir = Number(button.dataset.dir) || 0;
+    if (!["hours", "minutes"].includes(part) || !dir) return;
+    const hoursEl = editor.querySelector(
+      'input.schedule-time-input[data-part="hours"]'
+    );
+    const minutesEl = editor.querySelector(
+      'input.schedule-time-input[data-part="minutes"]'
+    );
+    let hours = this._parseTimePart(hoursEl, 23);
+    let mins = this._parseTimePart(minutesEl, 59);
+    if (part === "hours") hours = (hours + dir + 24) % 24;
+    else mins = (mins + dir + 60) % 60;
+    if (hoursEl) hoursEl.value = String(hours);
+    if (minutesEl) minutesEl.value = String(mins);
+    const ui = this._scheduleUI.get(draftKey);
+    if (ui) {
+      ui.time = `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+      ui.error = null;
+      this._scheduleUI.set(draftKey, ui);
+    }
+    const errorEl =
+      editor.parentElement &&
+      editor.parentElement.querySelector(".schedule-error");
+    if (errorEl) errorEl.remove();
+  }
+
+  async _confirmSchedule(button) {
+    if (!this._hass || !button) return;
+    const draftKey = button.dataset.draftKey || "";
+    const timerId = button.dataset.timer || "";
+    const helperTime = button.dataset.helperTime || "";
+    if (!draftKey || !timerId) return;
+    const ui = this._scheduleUI.get(draftKey);
+    if (!ui) return;
+    const controls =
+      typeof button.closest === "function" ? button.closest(".controls") : null;
+    const editor = controls ? controls.querySelector(".schedule-editor") : null;
+    const value = editor
+      ? this._readScheduleEditorTime(editor, draftKey)
+      : String(ui.time || "").trim();
+    const setError = (key) => {
+      ui.error = key;
+      this._scheduleUI.set(draftKey, ui);
+      this._lastSignature = null;
+      this._render();
+    };
+    const match = value.match(/^(\d{2}):(\d{2})$/);
+    if (!match) {
+      setError("schedule_error_time");
+      return;
+    }
+    const hh = Number(match[1]);
+    const mm = Number(match[2]);
+    if (hh > 23 || mm > 59) {
+      setError("schedule_error_time");
+      return;
+    }
+    const cookObj = helperTime && this._hass.states[helperTime];
+    const cookMinutes = this._parseNumeric(cookObj ? cookObj.state : null);
+    if (
+      cookMinutes === null ||
+      cookMinutes <= 0 ||
+      cookMinutes >= INDEFINITE_MINUTES
+    ) {
+      setError("schedule_error_too_soon");
+      return;
+    }
+    const now = new Date();
+    const finishAt = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      hh,
+      mm,
+      0,
+      0
+    );
+    if (finishAt.getTime() <= now.getTime()) {
+      finishAt.setDate(finishAt.getDate() + 1);
+    }
+    const startAtMs = finishAt.getTime() - cookMinutes * 60000;
+    const delayMs = startAtMs - now.getTime();
+    // The finish-time picker only has minute precision: when the default
+    // finish time equals now + cook time, the computed start can be less than
+    // a minute in the past. Start as soon as possible in that case.
+    if (delayMs <= -60000) {
+      setError("schedule_error_too_soon");
+      return;
+    }
+    try {
+      await this._callService("timer", "start", {
+        entity_id: timerId,
+        duration: Math.max(1, Math.ceil(delayMs / 1000)),
+      });
+    } catch (err) {
+      setError("schedule_error_failed");
+      return;
+    }
+    this._scheduleUI.delete(draftKey);
+    this._lastSignature = null;
+    // The timer entity update re-renders the card as scheduled.
+  }
+
+  _cancelSchedule(button) {
+    if (!this._hass || !button) return Promise.resolve();
+    const timerActive = button.dataset.timerActive === "true";
+    const timerId = button.dataset.timer || "";
+    const draftKey = button.dataset.draftKey || "";
+    const helperMode = button.dataset.helperMode || "";
+    const helperTemp = button.dataset.helperTemperature || "";
+    const helperTime = button.dataset.helperTime || "";
+    if (timerActive && timerId) {
+      this._callService("timer", "cancel", { entity_id: timerId }).catch(() => {});
+    }
+    if (draftKey) {
+      this._scheduleUI.delete(draftKey);
+      this._drafts.delete(draftKey);
+    }
+    if (helperMode && helperTemp && helperTime) {
+      return this._writeSharedDraft(
+        { mode: helperMode, temperature: helperTemp, time: helperTime },
+        "",
+        0,
+        0
+      ).catch(() => {});
+    }
+    return Promise.resolve();
+  }
+
   _commitTimeTotal(split, entityId, rawTotal, hoursEl, minutesEl) {
     let total = Number(rawTotal);
     if (!Number.isFinite(total) || total < 0) total = 0;
@@ -2506,6 +2947,14 @@ class OvenCard extends HTMLElement {
         }
       } else if (action === "toggle") {
         this._toggle(actionEl.dataset.entity);
+      } else if (action === "schedule-finish") {
+        this._openSchedule(actionEl);
+      } else if (action === "confirm-schedule") {
+        this._confirmSchedule(actionEl);
+      } else if (action === "schedule-time-step") {
+        this._stepScheduleTime(actionEl);
+      } else if (action === "cancel-schedule") {
+        this._cancelSchedule(actionEl);
       } else if (action === "step-time") {
         this._stepTimePart(actionEl);
       } else if (action === "toggle-timer") {
@@ -2536,6 +2985,16 @@ class OvenCard extends HTMLElement {
   _onChange(e) {
     const el = e.target;
     if (!el || !el.dataset) return;
+
+    if (el.classList && el.classList.contains("schedule-time-input")) {
+      const editor =
+        typeof el.closest === "function" ? el.closest(".schedule-editor") : null;
+      if (editor) {
+        const draftKey = editor.dataset.draftKey || "";
+        this._readScheduleEditorTime(editor, draftKey);
+      }
+      return;
+    }
 
     if (el.classList && el.classList.contains("mode-select")) {
       const entityId = el.dataset.entity;

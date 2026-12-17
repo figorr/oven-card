@@ -160,6 +160,14 @@ input_number:
     max: 1439
     step: 5
     unit_of_measurement: min
+
+timer:
+  horno_superior_programado:
+    name: Horno superior programado
+    restore: true
+  horno_inferior_programado:
+    name: Horno inferior programado
+    restore: true
 ```
 
 Then configure the `draft` block in each cavity:
@@ -174,20 +182,67 @@ cavities:
       mode: input_text.horno_superior_modo
       temperature: input_number.horno_superior_temperatura
       time: input_number.horno_superior_tiempo
+      timer: timer.horno_superior_programado
   - name: Horno inferior
     prefix: horno_inferior
     draft:
       mode: input_text.horno_inferior_modo
       temperature: input_number.horno_inferior_temperatura
       time: input_number.horno_inferior_tiempo
+      timer: timer.horno_inferior_programado
 ```
 
 Notes:
 
-- All three helpers are required for a cavity to use the shared draft. If `draft` is omitted (or incomplete), that cavity keeps the local per-card draft behavior.
+- All three helpers `mode`, `temperature` and `time` are required for a cavity to use the shared draft. The `timer` helper is optional and enables the **Schedule finish** / **Programar fin** button.
 - The mode helper stores the LocalThings mode token (for example `UpperConvection`) or an empty string for "No selection".
 - Temperature and time helpers use `0` as "Auto / not set" when a mode is selected, and `0` as the cleared value when no mode is selected. That is why their minimum must be `0` (or lower).
 - The same helpers can be configured in the visual editor under **Helpers for multi-device sync** / **Ayudantes para sincronización multidispositivo** inside each cavity.
+- LocalThings does not yet support delayed oven starts itself. The timer helper keeps the countdown/state in Home Assistant, but a Home Assistant `timer` only emits `timer.finished`; it does not execute actions by itself. A Home Assistant automation (or equivalent backend script/AppDaemon rule) per cavity is therefore required to call `localthings.start_cooking` when the timer finishes. The card does not run in the background, so it cannot start the oven in the middle of the night with no dashboard open.
+
+#### Delayed start automation (required)
+
+Create one automation per cavity (using the automation UI or YAML). The card computes the timer delay as `finish time - cook time - now`; when the timer fires, the automation calls `localthings.start_cooking` with the helpers. Example for the upper cavity:
+
+```yaml
+alias: Horno - iniciar cocción programada superior
+triggers:
+  - trigger: event
+    event_type: timer.finished
+    event_data:
+      entity_id: timer.horno_superior_programado
+actions:
+  - action: localthings.start_cooking
+    data:
+      device_id: TU_DEVICE_ID_DEL_HORNO_SUPERIOR
+      mode: "{{ states('input_text.horno_superior_modo') }}"
+      temperature: "{{ states('input_number.horno_superior_temperatura') | float }}"
+      duration: "{{ (states('input_number.horno_superior_tiempo') | int) * 60 }}"
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.horno_superior_modo
+    data:
+      value: ""
+  - action: input_number.set_value
+    target:
+      entity_id: input_number.horno_superior_temperatura
+    data:
+      value: 0
+  - action: input_number.set_value
+    target:
+      entity_id: input_number.horno_superior_tiempo
+    data:
+      value: 0
+```
+
+Select the oven device in the `localthings.start_cooking` action in the UI to fill its real `device_id`. If the start fails (for example remote control off), the automation stops before clearing the helpers so the selected values remain visible.
+
+Card scheduling behaviour:
+
+- **Schedule finish** is shown between Start and Stop when a timer helper is configured, and is enabled only with a mode, a defined temperature and a finite positive cook time (not "no timer").
+- Clicking **Schedule finish** opens two finish-time fields (hours and minutes) with up/down arrows (1-minute/hour steps) and changes the button to **Confirm**. The default finish time is computed dynamically as `current time + cook time` (wrapping past midnight, so 23:40 + 1 h shows 00:40). Editing the fields does not schedule immediately; pressing **Confirm** disables Start and schedules the timer. The timer duration is computed as `finish time - cook time - now`. If the chosen clock time has already passed today, the next occurrence (tomorrow) is used; if the resulting start time would be in the past by more than a minute, a "not enough time" error is shown.
+- While the timer is active the cavity shows **Scheduled** plus **Start** (`finishes_at`) and **Finish** (`finishes_at + cook time`) facts; cooking fields are locked and Start disabled. When the timer reaches zero, the Home Assistant automation is what starts the cook; the card itself does not start it in the background.
+- Stop cancels the timer and clears the draft helpers back to **No selection** / 0 / 0. The same Stop button cancels an open finish-time editor before the timer starts.
 
 ### Options
 
@@ -195,7 +250,7 @@ Notes:
 | --- | --- | --- | --- |
 | `title` | string | `OVEN` / `HORNO` | Card header title. |
 | `entities` | object | auto-detected | Top-level overrides for oven-wide (shared) entities. Empty string hides one. |
-| `cavities` | list | auto-detected | Up to two cavity definitions with `name`, `prefix`, per-cavity `entities` overrides, an optional `draft` block (`mode`, `temperature`, `time` helper entity IDs) and optional `mode_defaults` overrides (`temperature` and/or `time` per mode token). |
+| `cavities` | list | auto-detected | Up to two cavity definitions with `name`, `prefix`, per-cavity `entities` overrides, an optional `draft` block (`mode`, `temperature`, `time` and optional `timer` helper entity IDs) and optional `mode_defaults` overrides (`temperature` and/or `time` per mode token). |
 | `show_extras` | boolean | `true` | Show optional controls such as lamp, sound or energy saving in the shared section. |
 | `glance_mode` | boolean | `false` | Glance/overview mode: always show header and shared section, but render only cavities that are running (preheating, cooking or paused). Can be toggled in the visual editor. |
 | `setpoint_step` | number | entity `step` or 5 | Step used by the setpoint stepper. |

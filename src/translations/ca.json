@@ -136,7 +136,7 @@
   "mode_upper_top_convection": "Màxim calor + Convecció",
   "mode_lower_top_convection": "Calor inferior + Convecció",
   "editor_shared_draft": "Ajudants per a sincronització multidispositiu",
-  "editor_shared_draft_hint": "Entitats auxiliars opcionals de Home Assistant perquè les seleccions en repòs se sincronitzin entre targetes i dispositius. Requereix un input_text per al mode i dos input_number (mínim 0) per a temperatura i temps. Deixa'l buit per mantenir l'esborrany local a cada targeta.",
+  "editor_shared_draft_hint": "Entitats auxiliars opcionals de Home Assistant perquè les seleccions en repòs se sincronitzin entre targetes i dispositius. Requereix un input_text per al mode i dos input_number (mínim 0) per a temperatura i temps. Opcionalment afegeix un timer per programar l'inici diferit mitjançant una automatització de Home Assistant. Deixa'l buit per mantenir l'esborrany local a cada targeta.",
   "editor_draft_mode": "Helper de mode (input_text)",
   "editor_draft_temperature": "Helper de temperatura (input_number)",
   "editor_draft_time": "Helper de temps (input_number)",
@@ -152,5 +152,14 @@
   "timer_no_time": "Sense temps",
   "timer_set_time": "Tornar a fixar temps",
   "timer_locked": "No es pot passar a sense temps amb la cocció iniciada",
-  "timer_timed": "Amb temps"
+  "timer_timed": "Amb temps",
+  "editor_draft_timer": "Helper de temporitzador (timer)",
+  "schedule_finish": "Programar final",
+  "schedule_finish_at": "Finalitzar a les",
+  "schedule_error_past": "L'hora de finalització ha de ser futura.",
+  "schedule_error_too_soon": "L'hora de finalització no deixa prou temps per a la cocció.",
+  "schedule_error_time": "Hora de finalització no vàlida.",
+  "schedule_error_failed": "No s'ha pogut iniciar el temporitzador.",
+  "schedule_confirm": "Confirmar",
+  "start_at": "Inici"
 }

@@ -136,7 +136,7 @@
   "mode_upper_top_convection": "Máximo calor + Convección",
   "mode_lower_top_convection": "Calor inferior + Convección",
   "editor_shared_draft": "Ayudantes para sincronización multidispositivo",
-  "editor_shared_draft_hint": "Entidades auxiliares opcionales de Home Assistant para que las selecciones en reposo se sincronicen entre tarjetas y dispositivos. Requiere un input_text para el modo y dos input_number (mínimo 0) para temperatura y tiempo. Déjalo vacío para mantener el borrador local en cada tarjeta.",
+  "editor_shared_draft_hint": "Entidades auxiliares opcionales de Home Assistant para que las selecciones en reposo se sincronicen entre tarjetas y dispositivos. Requiere un input_text para el modo y dos input_number (mínimo 0) para temperatura y tiempo. Opcionalmente añade un timer para programar el inicio diferido mediante una automatización de Home Assistant. Déjalo vacío para mantener el borrador local en cada tarjeta.",
   "editor_draft_mode": "Helper de modo (input_text)",
   "editor_draft_temperature": "Helper de temperatura (input_number)",
   "editor_draft_time": "Helper de tiempo (input_number)",
@@ -152,5 +152,14 @@
   "timer_no_time": "Sin tiempo",
   "timer_set_time": "Volver a fijar tiempo",
   "timer_locked": "No se puede pasar a sin tiempo con la cocción iniciada",
-  "timer_timed": "Con tiempo"
+  "timer_timed": "Con tiempo",
+  "editor_draft_timer": "Helper de temporizador (timer)",
+  "schedule_finish": "Programar fin",
+  "schedule_finish_at": "Finalizar a las",
+  "schedule_error_past": "La hora de finalización debe ser futura.",
+  "schedule_error_too_soon": "La hora de finalización no deja tiempo suficiente para la cocción.",
+  "schedule_error_time": "Hora de finalización no válida.",
+  "schedule_error_failed": "No se pudo iniciar el temporizador.",
+  "schedule_confirm": "Confirmar",
+  "start_at": "Inicio"
 }

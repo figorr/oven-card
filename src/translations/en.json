@@ -136,7 +136,7 @@
   "mode_upper_top_convection": "Top heat + convection",
   "mode_lower_top_convection": "Bottom heat + convection",
   "editor_shared_draft": "Helpers for multi-device sync",
-  "editor_shared_draft_hint": "Optional Home Assistant helpers so idle selections sync across cards and devices. Requires one input_text for the mode and two input_number helpers (min 0) for temperature and time. Leave empty to keep drafts local to each card.",
+  "editor_shared_draft_hint": "Optional Home Assistant helpers so idle selections sync across cards and devices. Requires one input_text for the mode and two input_number helpers (min 0) for temperature and time. Optionally add a timer helper to schedule a delayed start through a Home Assistant automation. Leave empty to keep drafts local to each card.",
   "editor_draft_mode": "Draft mode helper (input_text)",
   "editor_draft_temperature": "Draft temperature helper (input_number)",
   "editor_draft_time": "Draft time helper (input_number)",
@@ -152,5 +152,14 @@
   "timer_no_time": "No timer",
   "timer_set_time": "Set a cook time again",
   "timer_locked": "Cannot switch to no timer once cooking has started",
-  "timer_timed": "Timed"
+  "timer_timed": "Timed",
+  "editor_draft_timer": "Timer helper (timer)",
+  "schedule_finish": "Schedule finish",
+  "schedule_finish_at": "Finish at",
+  "schedule_error_past": "Finish time must be in the future.",
+  "schedule_error_too_soon": "Finish time does not leave enough time for cooking.",
+  "schedule_error_time": "Invalid finish time.",
+  "schedule_error_failed": "Could not start the timer.",
+  "schedule_confirm": "Confirm",
+  "start_at": "Start"
 }
