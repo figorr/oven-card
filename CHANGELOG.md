@@ -1,3 +1,10 @@
+# [1.6.0](https://github.com/figorr/oven-card/compare/v1.5.0...v1.6.0) (2026-12-18)
+
+
+### Features
+
+* add manual scheduled finish times and active cooking finish time ([4e6b951](https://github.com/figorr/oven-card/commit/4e6b9513d2cdbca43a13ced9f9168d7ea151ae23))
+
 # [1.5.0](https://github.com/figorr/oven-card/compare/v1.4.0...v1.5.0) (2026-12-18)
 
 
