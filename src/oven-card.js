@@ -344,6 +344,32 @@ const STYLE = `
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .fact-value-edit {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 2px 6px;
+    border: 1px dashed color-mix(in srgb, var(--oc-blue) 45%, transparent);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--oc-text);
+    font: inherit;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .fact-value-edit:hover {
+    border-color: var(--oc-blue);
+    color: var(--oc-blue);
+    background: color-mix(in srgb, var(--oc-blue) 10%, transparent);
+  }
+  .fact-value-edit ha-icon {
+    --mdc-icon-size: 14px;
+    color: currentColor;
+    flex-shrink: 0;
+  }
   .progress-track {
     height: 4px;
     border-radius: 2px;
@@ -790,6 +816,17 @@ const STYLE = `
     font-weight: 600;
     color: var(--oc-muted);
   }
+  .oven-schedule-block {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .oven-schedule-buttons {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
   .cavity.is-active .btn-stop:not(:disabled) {
     background: var(--oc-red);
     color: #fff;
@@ -922,6 +959,8 @@ class OvenCard extends HTMLElement {
     this._sharedDraftTokens = new Map();
     this._timerTokens = new Map();
     this._scheduleUI = new Map();
+    this._ovenScheduleTimes = new Map();
+    this._ovenScheduleUI = new Map();
     this._sharedActiveClearing = new Set();
     this._deviceIdCache = new Map();
     this._startingKeys = new Set();
@@ -929,6 +968,7 @@ class OvenCard extends HTMLElement {
 
     this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
     this.shadowRoot.addEventListener("change", (e) => this._onChange(e));
+    this.shadowRoot.addEventListener("input", (e) => this._onInput(e));
     this.shadowRoot.addEventListener("keydown", (e) => this._onKeydown(e));
   }
 
@@ -1533,6 +1573,14 @@ class OvenCard extends HTMLElement {
       !draftModeHasControlMetadata || draftModeSpec.timeSupported !== false;
     const rawCookTimeNum = this._parseNumeric(val("cook_time"));
     const opNum = this._parseNumeric(val("operation_time"));
+    const scheduledCookMinutes =
+      rawCookTimeNum !== null &&
+      rawCookTimeNum > 0 &&
+      rawCookTimeNum < INDEFINITE_MINUTES
+        ? rawCookTimeNum
+        : opNum !== null && opNum > 0 && opNum < INDEFINITE_MINUTES
+          ? opNum
+          : null;
     const draftIndefinite =
       useDraft &&
       hasDraftMode &&
@@ -1560,6 +1608,16 @@ class OvenCard extends HTMLElement {
     const scheduleUI = schedulePending
       ? this._scheduleUI.get(draftKey) || null
       : null;
+    let ovenScheduleTimes = null;
+    let ovenScheduleUI = null;
+    if (!scheduledByOven) {
+      this._ovenScheduleTimes.delete(draftKey);
+      this._ovenScheduleUI.delete(draftKey);
+    } else {
+      ovenScheduleTimes = this._ovenScheduleTimes.get(draftKey) || null;
+      const ui = this._ovenScheduleUI.get(draftKey);
+      ovenScheduleUI = ui && ui.open ? ui : null;
+    }
     const controlsLocked = timerActive || schedulePending;
     const canSchedule =
       useSharedDraft &&
@@ -1676,24 +1734,40 @@ class OvenCard extends HTMLElement {
     const ovenFinishText = ents.finish_time
       ? this._formatFinishTime(val("finish_time"))
       : null;
-    if (ovenFinishText && !scheduledByOven) {
+    if (ovenFinishText && !scheduledByOven && (running || paused)) {
       facts.push(`<div class="fact">
         <ha-icon icon="mdi:clock-outline"></ha-icon>
-        <span class="fact-label">${esc(L("finish_at"))}</span>
+        <span class="fact-label">${esc(L("finish_at_time"))}</span>
         <span class="fact-value">${esc(ovenFinishText)}</span>
       </div>`);
     }
     if (scheduledByOven) {
-      const unknownTitle = L("schedule_time_unknown");
-      facts.push(`<div class="fact" title="${esc(unknownTitle)}">
+      const finishValue =
+        ovenScheduleTimes && ovenScheduleTimes.finish
+          ? ovenScheduleTimes.finish
+          : "";
+      const finishMinutes = this._parseClockTimeMinutes(finishValue);
+      const startValue =
+        finishMinutes !== null && scheduledCookMinutes !== null
+          ? this._clockTimeFromMinutes(finishMinutes - scheduledCookMinutes)
+          : "";
+      const startTitle = startValue
+        ? L("oven_schedule_start_inferred")
+        : L("schedule_time_unknown");
+      facts.push(`<div class="fact" title="${esc(startTitle)}">
         <ha-icon icon="mdi:play-circle-outline"></ha-icon>
         <span class="fact-label">${esc(L("start_at"))}</span>
-        <span class="fact-value">—</span>
+        <span class="fact-value">${esc(startValue || "-")}</span>
       </div>`);
-      facts.push(`<div class="fact" title="${esc(unknownTitle)}">
+      const editTitle = L("oven_schedule_time_edit");
+      const finishDisplay = finishValue || "-";
+      facts.push(`<div class="fact">
         <ha-icon icon="mdi:calendar-clock"></ha-icon>
         <span class="fact-label">${esc(L("finish_at"))}</span>
-        <span class="fact-value">${esc(ovenFinishText || "—")}</span>
+        <button type="button" class="fact-value-edit" data-action="edit-oven-schedule" data-draft-key="${esc(draftKey)}" data-cook-minutes="${esc(scheduledCookMinutes !== null ? scheduledCookMinutes : "")}" title="${esc(editTitle)}" aria-label="${esc(`${L("finish_at")}: ${finishDisplay}. ${editTitle}`)}">
+          <span>${esc(finishDisplay)}</span>
+          <ha-icon icon="mdi:pencil-outline"></ha-icon>
+        </button>
       </div>`);
     }
     if (timerActive && timerStateObj) {
@@ -2000,6 +2074,45 @@ class OvenCard extends HTMLElement {
               </div>
             </div>`
           : "";
+      let ovenScheduleRowHTML = "";
+      if (scheduledByOven && ovenScheduleUI) {
+        const splitTime = (value) => {
+          const text = String(value || "");
+          if (!/^\d{2}:\d{2}$/.test(text)) return ["", ""];
+          const [h, m] = text.split(":").map(Number);
+          return [
+            String(Math.max(0, Math.min(23, h || 0))),
+            String(Math.max(0, Math.min(59, m || 0))),
+          ];
+        };
+        const [finishH, finishM] = splitTime(ovenScheduleUI.finish);
+        const label = L("schedule_finish_at");
+        ovenScheduleRowHTML = `<div class="schedule-editor oven-schedule-editor" data-draft-key="${esc(draftKey)}">
+          <span class="schedule-label">${esc(label)}</span>
+          <div class="schedule-time-controls">
+            <div class="schedule-time-part">
+              <input type="number" class="schedule-time-input oven-schedule-input" data-field="finish" data-part="hours" min="0" max="23" step="1" value="${esc(finishH)}" aria-label="${esc(label)} (${esc(L("hours_short"))})">
+              <div class="schedule-time-arrows">
+                <button type="button" class="schedule-arrow oven-schedule-arrow" data-action="oven-schedule-step" data-part="hours" data-dir="1" aria-label="${esc(label)} ${esc(L("hours_short"))} +"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+                <button type="button" class="schedule-arrow oven-schedule-arrow" data-action="oven-schedule-step" data-part="hours" data-dir="-1" aria-label="${esc(label)} ${esc(L("hours_short"))} -"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+              </div>
+              <span class="schedule-time-unit">${esc(L("hours_short"))}</span>
+            </div>
+            <div class="schedule-time-part">
+              <input type="number" class="schedule-time-input oven-schedule-input" data-field="finish" data-part="minutes" min="0" max="59" step="1" value="${esc(finishM)}" aria-label="${esc(label)} (${esc(L("minutes_short"))})">
+              <div class="schedule-time-arrows">
+                <button type="button" class="schedule-arrow oven-schedule-arrow" data-action="oven-schedule-step" data-part="minutes" data-dir="1" aria-label="${esc(label)} ${esc(L("minutes_short"))} +"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+                <button type="button" class="schedule-arrow oven-schedule-arrow" data-action="oven-schedule-step" data-part="minutes" data-dir="-1" aria-label="${esc(label)} ${esc(L("minutes_short"))} -"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+              </div>
+              <span class="schedule-time-unit">${esc(L("minutes_short"))}</span>
+            </div>
+          </div>
+          <div class="oven-schedule-buttons">
+            <button type="button" class="reset-btn" data-action="confirm-oven-schedule">${esc(L("schedule_confirm"))}</button>
+            <button type="button" class="reset-btn" data-action="cancel-oven-schedule">${esc(L("cancel"))}</button>
+          </div>
+        </div>`;
+      }
       const scheduleErrorKey =
         scheduleUI && scheduleUI.error ? scheduleUI.error : null;
       const modeHintHTML =
@@ -2012,6 +2125,7 @@ class OvenCard extends HTMLElement {
         ${actions.length ? `<div class="actions">${actions.join("")}</div>` : ""}
         ${modeHintHTML}
         ${scheduleRowHTML}
+        ${ovenScheduleRowHTML}
         ${startErrorKey ? `<div class="control-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(startErrorKey))}</span></div>` : ""}
         ${scheduleErrorKey ? `<div class="control-error schedule-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(scheduleErrorKey))}</span></div>` : ""}
       </div>`;
@@ -2869,6 +2983,154 @@ class OvenCard extends HTMLElement {
     return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
   }
 
+  _clockTimeFromMinutes(totalMinutes) {
+    const total =
+      ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+    const hours = Math.floor(total / 60);
+    const minutes = total % 60;
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  }
+
+  _parseClockTimeMinutes(value) {
+    const match = /^(\d{2}):(\d{2})$/.exec(String(value || "").trim());
+    if (!match) return null;
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (hours > 23 || minutes > 59) return null;
+    return hours * 60 + minutes;
+  }
+
+  _openOvenScheduleEditor(button) {
+    if (!this._hass || !button) return;
+    const draftKey = button.dataset.draftKey || "";
+    if (!draftKey) return;
+    const existing = this._ovenScheduleUI.get(draftKey);
+    if (existing && existing.open) {
+      this._ovenScheduleUI.set(draftKey, existing);
+    } else {
+      const saved = this._ovenScheduleTimes.get(draftKey);
+      const savedFinish =
+        typeof saved === "string" ? saved : (saved && saved.finish) || "";
+      const cookMinutes = Number(button.dataset.cookMinutes);
+      const duration =
+        Number.isFinite(cookMinutes) &&
+        cookMinutes > 0 &&
+        cookMinutes < INDEFINITE_MINUTES
+          ? cookMinutes
+          : 0;
+      const finish =
+        savedFinish || this._defaultScheduleTime(duration);
+      this._ovenScheduleUI.set(draftKey, {
+        open: true,
+        finish,
+        error: null,
+      });
+    }
+    this._startError = null;
+    this._lastSignature = null;
+    this._render();
+  }
+
+  _readOvenScheduleEditor(editor, normalize = true) {
+    if (!editor) return "";
+    const hoursEl = editor.querySelector(
+      'input.oven-schedule-input[data-field="finish"][data-part="hours"]'
+    );
+    const minutesEl = editor.querySelector(
+      'input.oven-schedule-input[data-field="finish"][data-part="minutes"]'
+    );
+    const readPart = (el, max) => {
+      if (!el) return null;
+      const raw = String(el.value ?? "").trim();
+      if (raw === "") {
+        if (normalize) el.value = "";
+        return null;
+      }
+      const num = Number(raw);
+      if (!Number.isFinite(num)) {
+        if (normalize) el.value = "";
+        return null;
+      }
+      const value = Math.max(0, Math.min(max, Math.round(num)));
+      if (normalize) el.value = String(value);
+      return value;
+    };
+    const hours = readPart(hoursEl, 23);
+    const minutes = readPart(minutesEl, 59);
+    if (hours === null || minutes === null) {
+      if (normalize) {
+        if (hoursEl) hoursEl.value = "";
+        if (minutesEl) minutesEl.value = "";
+      }
+      return "";
+    }
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  }
+
+  _stepOvenScheduleTime(button) {
+    if (!button) return;
+    const editor =
+      typeof button.closest === "function"
+        ? button.closest(".oven-schedule-editor")
+        : null;
+    if (!editor) return;
+    const part = button.dataset.part;
+    const dir = Number(button.dataset.dir) || 0;
+    if (!["hours", "minutes"].includes(part) || !dir) return;
+    const hoursEl = editor.querySelector(
+      'input.oven-schedule-input[data-field="finish"][data-part="hours"]'
+    );
+    const minutesEl = editor.querySelector(
+      'input.oven-schedule-input[data-field="finish"][data-part="minutes"]'
+    );
+    let hours = this._parseTimePart(hoursEl, 23);
+    let mins = this._parseTimePart(minutesEl, 59);
+    if (part === "hours") hours = (hours + dir + 24) % 24;
+    else mins = (mins + dir + 60) % 60;
+    if (hoursEl) hoursEl.value = String(hours);
+    if (minutesEl) minutesEl.value = String(mins);
+    const draftKey = editor.dataset.draftKey || "";
+    const ui = this._ovenScheduleUI.get(draftKey);
+    if (ui) {
+      ui.finish = this._readOvenScheduleEditor(editor, false);
+      this._ovenScheduleUI.set(draftKey, ui);
+    }
+  }
+
+  _confirmOvenSchedule(button) {
+    if (!button) return;
+    const editor =
+      typeof button.closest === "function"
+        ? button.closest(".oven-schedule-editor")
+        : null;
+    const draftKey =
+      button.dataset.draftKey || (editor && editor.dataset.draftKey) || "";
+    if (!draftKey) return;
+    const finish = this._readOvenScheduleEditor(editor, true);
+    if (!finish) {
+      this._ovenScheduleTimes.delete(draftKey);
+    } else {
+      this._ovenScheduleTimes.set(draftKey, { finish });
+    }
+    this._ovenScheduleUI.delete(draftKey);
+    this._startError = null;
+    this._lastSignature = null;
+    this._render();
+  }
+
+  _cancelOvenSchedule(button) {
+    if (!button) return;
+    const editor =
+      typeof button.closest === "function"
+        ? button.closest(".oven-schedule-editor")
+        : null;
+    const draftKey =
+      button.dataset.draftKey || (editor && editor.dataset.draftKey) || "";
+    if (draftKey) this._ovenScheduleUI.delete(draftKey);
+    this._lastSignature = null;
+    this._render();
+  }
+
   _openSchedule(button) {
     if (!this._hass || !button) return;
     const draftKey = button.dataset.draftKey || "";
@@ -3213,6 +3475,14 @@ class OvenCard extends HTMLElement {
         }
       } else if (action === "toggle") {
         this._toggle(actionEl.dataset.entity);
+      } else if (action === "edit-oven-schedule") {
+        this._openOvenScheduleEditor(actionEl);
+      } else if (action === "oven-schedule-step") {
+        this._stepOvenScheduleTime(actionEl);
+      } else if (action === "confirm-oven-schedule") {
+        this._confirmOvenSchedule(actionEl);
+      } else if (action === "cancel-oven-schedule") {
+        this._cancelOvenSchedule(actionEl);
       } else if (action === "schedule-finish") {
         this._openSchedule(actionEl);
       } else if (action === "confirm-schedule") {
@@ -3250,9 +3520,46 @@ class OvenCard extends HTMLElement {
     }
   }
 
+  _onInput(e) {
+    const el = e.target;
+    if (
+      !el ||
+      !el.classList ||
+      !el.classList.contains("oven-schedule-input")
+    ) {
+      return;
+    }
+    const editor =
+      typeof el.closest === "function"
+        ? el.closest(".oven-schedule-editor")
+        : null;
+    if (!editor) return;
+    const draftKey = editor.dataset.draftKey || "";
+    const ui = this._ovenScheduleUI.get(draftKey);
+    if (!ui) return;
+    ui.finish = this._readOvenScheduleEditor(editor, false);
+    this._ovenScheduleUI.set(draftKey, ui);
+  }
+
   _onChange(e) {
     const el = e.target;
     if (!el || !el.dataset) return;
+
+    if (el.classList && el.classList.contains("oven-schedule-input")) {
+      const editor =
+        typeof el.closest === "function"
+          ? el.closest(".oven-schedule-editor")
+          : null;
+      if (editor) {
+        const draftKey = editor.dataset.draftKey || "";
+        const ui = this._ovenScheduleUI.get(draftKey);
+        if (ui) {
+          ui.finish = this._readOvenScheduleEditor(editor, true);
+          this._ovenScheduleUI.set(draftKey, ui);
+        }
+      }
+      return;
+    }
 
     if (el.classList && el.classList.contains("schedule-time-input")) {
       const editor =
@@ -3381,7 +3688,8 @@ class OvenCard extends HTMLElement {
       target &&
       target.classList &&
       (target.classList.contains("stepper-input") ||
-        target.classList.contains("time-input"))
+        target.classList.contains("time-input") ||
+        target.classList.contains("oven-schedule-input"))
     ) {
       e.preventDefault();
       target.blur();

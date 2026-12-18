@@ -181,5 +181,8 @@
   "mode_pro_roasting": "Pro roasting",
   "mode_pro_roast": "Pro roasting",
   "mode_natural_steam": "Natural steam",
-  "start_mode_not_supported": "This mode cannot be started from the card. Start it from the oven panel."
+  "start_mode_not_supported": "This mode cannot be started from the card. Start it from the oven panel.",
+  "oven_schedule_time_edit": "Tap to manually set the finish time. LocalThings does not expose these oven values.",
+  "oven_schedule_start_inferred": "Calculated from the finish time and the cook duration.",
+  "finish_at_time": "Finishes at"
 }
