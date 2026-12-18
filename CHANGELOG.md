@@ -1,3 +1,10 @@
+# [1.5.0](https://github.com/figorr/oven-card/compare/v1.4.0...v1.5.0) (2026-12-18)
+
+
+### Features
+
+* add independent whole-oven cavity config and divider-driven view ([e8d227c](https://github.com/figorr/oven-card/commit/e8d227c7b407a8da44fe721fc09d8223a7eee802))
+
 # [1.4.0](https://github.com/figorr/oven-card/compare/v1.3.0...v1.4.0) (2026-12-17)
 
 
