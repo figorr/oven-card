@@ -1,10 +1,15 @@
 import "./oven-card-editor.js";
 import { t } from "./translations.js";
 import { modeOrderRank, translateMode } from "./modes.js";
-import { fetchModeSpecs, modeDefaultsForUnit } from "./mode-specs.js";
+import {
+  fetchModeSpecs,
+  modeDefaultsForUnit,
+  modeSpecForMode,
+} from "./mode-specs.js";
 import {
   detectOvenPrefixes,
   resolveCardEntities,
+  resolveSharedEntities,
   cavityNameKey,
   prettyPrefix,
 } from "./localthings.js";
@@ -401,6 +406,19 @@ const STYLE = `
     line-height: 1.35;
   }
   .control-error ha-icon { --mdc-icon-size: 16px; flex-shrink: 0; }
+  .control-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--oc-amber) 12%, transparent);
+    color: var(--oc-amber);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .control-hint ha-icon { --mdc-icon-size: 16px; flex-shrink: 0; }
   .control-label {
     display: block;
     font-size: 10px;
@@ -876,6 +894,10 @@ const STATUS_ICONS = {
   unavailable: "mdi:alert-circle-outline",
 };
 
+function isPlainObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
 function esc(value) {
   return String(value === null || value === undefined ? "" : value)
     .replace(/&/g, "&amp;")
@@ -891,10 +913,12 @@ class OvenCard extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._config = {};
     this._hass = null;
+    this._preview = false;
     this._lastSignature = null;
     this._clockTimer = null;
     this._drafts = new Map();
     this._modeSpecs = new Map();
+    this._modeSpecsPromises = new Map();
     this._sharedDraftTokens = new Map();
     this._timerTokens = new Map();
     this._scheduleUI = new Map();
@@ -921,6 +945,20 @@ class OvenCard extends HTMLElement {
     this._config = config ? JSON.parse(JSON.stringify(config)) : {};
     this._lastSignature = null;
     this._render();
+  }
+
+  get preview() {
+    return this._preview;
+  }
+
+  set preview(value) {
+    const next = value === true;
+    if (this._preview === next) return;
+    this._preview = next;
+    if (this._hass) {
+      this._lastSignature = null;
+      this._render();
+    }
   }
 
   set hass(hass) {
@@ -1029,9 +1067,73 @@ class OvenCard extends HTMLElement {
     const hass = this._hass;
     if (!hass) return { cavities: [], shared: {} };
     const config = this._config || {};
-    const defs = Array.isArray(config.cavities) && config.cavities.length
-      ? config.cavities
-      : detectOvenPrefixes(hass).map((prefix) => ({ prefix }));
+    const detected = detectOvenPrefixes(hass);
+    const rawCavities =
+      Array.isArray(config.cavities) && config.cavities.length
+        ? config.cavities
+        : null;
+    const baseDefs = rawCavities
+      ? rawCavities.slice(0, 2)
+      : detected.map((prefix) => ({ prefix }));
+    const sharedPreview = resolveSharedEntities(
+      hass,
+      baseDefs,
+      config.entities || {}
+    );
+    const dividerId = sharedPreview.divider;
+    const dividerStateObj = dividerId ? hass.states[dividerId] : null;
+    const dividerRaw = String(
+      (dividerStateObj && dividerStateObj.state) || ""
+    ).toLowerCase();
+    const configSingle =
+      typeof config.single_cavity === "boolean"
+        ? config.single_cavity
+        : rawCavities
+          ? rawCavities.length === 1
+          : detected.length <= 1;
+    // The divider decides which view is active on the dashboard: fitted
+    // ("on") = Superior + Inferior, removed ("off") = single Principal
+    // whole-oven cavity. When the divider is missing or not yet known, fall
+    // back to the configured/legacy mode. While the card is shown as the
+    // card-editor preview (`preview === true`), follow the editor tab
+    // (`single_cavity`) instead so editing 1 or 2 cavities previews that tab.
+    const single = this._preview
+      ? configSingle
+      : dividerRaw === "off"
+        ? true
+        : dividerRaw === "on"
+          ? false
+          : configSingle;
+    let defs;
+    if (single) {
+      // Principal uses Superior's physical prefix/entities, but keeps its
+      // own name, draft helpers and per-mode defaults in main_cavity.
+      const superiorRaw =
+        rawCavities && rawCavities[0]
+          ? rawCavities[0]
+          : detected[0]
+            ? { prefix: detected[0] }
+            : {};
+      // Backward compatibility: old single-cavity configs stored the
+      // Principal fields directly on cavities[0].
+      const mainRaw = isPlainObject(config.main_cavity)
+        ? config.main_cavity
+        : isPlainObject(superiorRaw)
+          ? superiorRaw
+          : {};
+      defs = [
+        {
+          ...(isPlainObject(superiorRaw) ? superiorRaw : {}),
+          name: mainRaw.name,
+          draft: mainRaw.draft,
+          mode_defaults: mainRaw.mode_defaults,
+        },
+      ];
+    } else {
+      defs = rawCavities
+        ? rawCavities.slice(0, 2)
+        : detected.map((prefix) => ({ prefix }));
+    }
     const resolved = resolveCardEntities(hass, defs, config.entities || {});
     const cavities = defs
       .map((def, i) => {
@@ -1040,7 +1142,8 @@ class OvenCard extends HTMLElement {
         let name = ((def && def.name) || "").trim();
         if (!name) {
           const nameKey = cavityNameKey(prefix);
-          if (nameKey) name = t(hass, nameKey);
+          if (nameKey === "upper" && single) name = t(hass, "main");
+          else if (nameKey) name = t(hass, nameKey);
           else if (prefix) name = prettyPrefix(prefix);
           else name = t(hass, "cavity");
         }
@@ -1254,12 +1357,12 @@ class OvenCard extends HTMLElement {
     if (shared.door) {
       const doorRaw = statusOf("door");
       if (doorRaw === "on") addChip("mdi:door-open", L("door_open"), "warn");
-      else if (doorRaw === "off") addChip("mdi:door-closed", L("door_closed"), "");
+      else if (doorRaw === "off") addChip("mdi:door-closed", L("door_closed"), "ok");
     }
     if (shared.divider) {
       const dividerRaw = statusOf("divider");
-      if (dividerRaw === "on") addChip("mdi:view-split-horizontal", L("divider_on"), "");
-      else if (dividerRaw === "off") addChip("mdi:view-split-horizontal", L("divider_off"), "");
+      if (dividerRaw === "on") addChip("mdi:view-split-horizontal", L("divider_on"), "ok");
+      else if (dividerRaw === "off") addChip("mdi:view-split-horizontal", L("divider_off"), "warn");
     }
     if (shared.remote_control) {
       const remoteRaw = statusOf("remote_control");
@@ -1411,11 +1514,29 @@ class OvenCard extends HTMLElement {
       : null;
     const hasDraftMode = !!(draft && draft.mode);
     const noSelection = useDraft && !hasDraftMode;
+    const modeSpecsForCavity = ents.oven_mode
+      ? this._modeSpecs.get(ents.oven_mode) || null
+      : null;
+    if (useDraft && hasDraftMode && ents.oven_mode && !modeSpecsForCavity) {
+      this._loadModeSpecs(ents.oven_mode);
+    }
+    const draftModeSpec =
+      hasDraftMode && modeSpecsForCavity
+        ? modeSpecForMode(modeSpecsForCavity, draft.mode)
+        : null;
+    const draftModeHasControlMetadata = !!(draftModeSpec && draftModeSpec.control);
+    const draftModeStartBlocked =
+      draftModeHasControlMetadata && draftModeSpec.startable === false;
+    const draftModeSupportsTemp =
+      !draftModeHasControlMetadata || draftModeSpec.temperatureSupported !== false;
+    const draftModeSupportsTime =
+      !draftModeHasControlMetadata || draftModeSpec.timeSupported !== false;
     const rawCookTimeNum = this._parseNumeric(val("cook_time"));
     const opNum = this._parseNumeric(val("operation_time"));
     const draftIndefinite =
       useDraft &&
       hasDraftMode &&
+      draftModeSupportsTime &&
       typeof draft.cookTime === "number" &&
       draft.cookTime >= INDEFINITE_MINUTES;
     const activeIndefinite =
@@ -1446,6 +1567,9 @@ class OvenCard extends HTMLElement {
       hasDraftMode &&
       !noSelection &&
       !indefinite &&
+      !draftModeStartBlocked &&
+      draftModeSupportsTemp &&
+      draftModeSupportsTime &&
       typeof draft.cookTime === "number" &&
       draft.cookTime > 0 &&
       draft.cookTime < INDEFINITE_MINUTES &&
@@ -1488,6 +1612,8 @@ class OvenCard extends HTMLElement {
     let setpointDisplay;
     if (noSelection) {
       setpointDisplay = `0 ${setpointUnit}`;
+    } else if (useDraft && hasDraftMode && !draftModeSupportsTemp) {
+      setpointDisplay = "-";
     } else if (useDraft && draft && draft.setpoint === null) {
       setpointDisplay = L("auto_value");
     } else if (useDraft && draft && draft.setpoint !== null) {
@@ -1531,8 +1657,9 @@ class OvenCard extends HTMLElement {
         opValue = L("indefinite");
       } else if (useDraft && hasDraftMode) {
         opLabel = L("duration");
-        opValue =
-          typeof draft.cookTime === "number" && draft.cookTime > 0
+        opValue = !draftModeSupportsTime
+          ? "-"
+          : typeof draft.cookTime === "number" && draft.cookTime > 0
             ? this._formatDuration(draft.cookTime)
             : L("auto_value");
       } else if (opNum !== null) {
@@ -1646,6 +1773,10 @@ class OvenCard extends HTMLElement {
     const hasMode = !!ents.oven_mode;
     const hasSetpoint = !!ents.oven_setpoint;
     const hasCookTime = !!ents.cook_time;
+    const showSetpoint =
+      hasSetpoint && !(useDraft && hasDraftMode && !draftModeSupportsTemp);
+    const showCookTime =
+      hasCookTime && !(useDraft && hasDraftMode && !draftModeSupportsTime);
     const hasStart = !!ents.start;
     const hasStop = !!ents.stop;
     const hasControls = hasMode || hasSetpoint || hasCookTime || hasStart || hasStop;
@@ -1673,7 +1804,7 @@ class OvenCard extends HTMLElement {
           })
         : "";
       const steppers = [];
-      if (hasSetpoint) {
+      if (showSetpoint) {
         const helperEntity = useSharedDraft ? sharedDraft.temperature : "";
         let spOptions;
         if (!useDraft) {
@@ -1702,7 +1833,7 @@ class OvenCard extends HTMLElement {
           )
         );
       }
-      if (hasCookTime) {
+      if (showCookTime) {
         const helperEntity = useSharedDraft ? sharedDraft.time : "";
         const timerDisabled = controlsLocked || (useDraft ? noSelection : scheduled || !indefinite);
         const timerClass = noSelection
@@ -1774,8 +1905,16 @@ class OvenCard extends HTMLElement {
       if (hasStart) {
         const startState = hass.states[ents.start];
         const startDisabled =
-          !startState || active || scheduled || noSelection || schedulePending;
-        actions.push(`<button type="button" class="btn-action btn-start" data-action="start" data-entity="${esc(ents.start)}" data-draft-key="${esc(draftKey)}" data-mode-entity="${esc(ents.oven_mode || "")}" data-setpoint-entity="${esc(ents.oven_setpoint || "")}" data-time-entity="${esc(ents.cook_time || "")}"${helperAttrs} ${startDisabled ? "disabled" : ""}>
+          !startState ||
+          active ||
+          scheduled ||
+          noSelection ||
+          schedulePending ||
+          draftModeStartBlocked;
+        const startTitle = draftModeStartBlocked
+          ? ` title="${esc(L("start_mode_not_supported"))}"`
+          : "";
+        actions.push(`<button type="button" class="btn-action btn-start" data-action="start" data-entity="${esc(ents.start)}" data-draft-key="${esc(draftKey)}" data-mode-entity="${esc(ents.oven_mode || "")}" data-setpoint-entity="${esc(ents.oven_setpoint || "")}" data-time-entity="${esc(ents.cook_time || "")}"${helperAttrs}${startTitle} ${startDisabled ? "disabled" : ""}>
           <ha-icon icon="mdi:play"></ha-icon>
           <span>${esc(L("start"))}</span>
         </button>`);
@@ -1797,16 +1936,27 @@ class OvenCard extends HTMLElement {
         </button>`);
       }
       if (hasStop) {
-        const stopState = hass.states[ents.stop];
-        const stopDisabled = !stopState || !(occupied || schedulePending);
-        const cancelAttrs =
-          timerActive || schedulePending
-            ? ` data-action="cancel-schedule" data-timer-active="${timerActive ? "true" : "false"}" data-timer="${esc(timerId)}" data-draft-key="${esc(draftKey)}"${helperAttrs}`
-            : ` data-action="press" data-entity="${esc(ents.stop)}"`;
-        actions.push(`<button type="button" class="btn-action btn-stop"${cancelAttrs} ${stopDisabled ? "disabled" : ""}>
-          <ha-icon icon="mdi:stop"></ha-icon>
-          <span>${esc(L("stop"))}</span>
-        </button>`);
+        const draftCancel =
+          useDraft && hasDraftMode && !timerActive && !schedulePending;
+        if (draftCancel) {
+          actions.push(`<button type="button" class="btn-action btn-stop btn-cancel-draft" data-action="cancel-draft" data-draft-key="${esc(draftKey)}"${helperAttrs}>
+            <ha-icon icon="mdi:close"></ha-icon>
+            <span>${esc(L("cancel"))}</span>
+          </button>`);
+        } else {
+          const stopState = hass.states[ents.stop];
+          const stopDisabled = !stopState || !(occupied || schedulePending);
+          const stopLabel = schedulePending ? L("cancel") : L("stop");
+          const stopIcon = schedulePending ? "mdi:close" : "mdi:stop";
+          const cancelAttrs =
+            timerActive || schedulePending
+              ? ` data-action="cancel-schedule" data-timer-active="${timerActive ? "true" : "false"}" data-timer="${esc(timerId)}" data-draft-key="${esc(draftKey)}"${helperAttrs}`
+              : ` data-action="press" data-entity="${esc(ents.stop)}"`;
+          actions.push(`<button type="button" class="btn-action btn-stop"${cancelAttrs} ${stopDisabled ? "disabled" : ""}>
+            <ha-icon icon="${stopIcon}"></ha-icon>
+            <span>${esc(stopLabel)}</span>
+          </button>`);
+        }
       }
       const startErrorKey =
         this._startError &&
@@ -1852,10 +2002,15 @@ class OvenCard extends HTMLElement {
           : "";
       const scheduleErrorKey =
         scheduleUI && scheduleUI.error ? scheduleUI.error : null;
+      const modeHintHTML =
+        useDraft && hasDraftMode && draftModeStartBlocked
+          ? `<div class="control-hint"><ha-icon icon="mdi:information-outline"></ha-icon><span>${esc(L("start_mode_not_supported"))}</span></div>`
+          : "";
       controlsHTML = `<div class="controls">
         ${modeHTML}
         ${steppers.length ? `<div class="steppers">${steppers.join("")}</div>` : ""}
         ${actions.length ? `<div class="actions">${actions.join("")}</div>` : ""}
+        ${modeHintHTML}
         ${scheduleRowHTML}
         ${startErrorKey ? `<div class="control-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(startErrorKey))}</span></div>` : ""}
         ${scheduleErrorKey ? `<div class="control-error schedule-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(scheduleErrorKey))}</span></div>` : ""}
@@ -2087,33 +2242,58 @@ class OvenCard extends HTMLElement {
     return key ? modeDefaults[key] : null;
   }
 
+  _loadModeSpecs(entityId) {
+    if (!entityId || !this._hass) return Promise.resolve({});
+    if (this._modeSpecs.has(entityId)) {
+      return Promise.resolve(this._modeSpecs.get(entityId));
+    }
+    if (this._modeSpecsPromises.has(entityId)) {
+      return this._modeSpecsPromises.get(entityId);
+    }
+    const cavities = this._resolveState().cavities;
+    const fallbackModes = cavities
+      .map((item) => item.entities && item.entities.oven_mode)
+      .filter((id) => !!id && id !== entityId);
+    const promise = fetchModeSpecs(this._hass, entityId, fallbackModes)
+      .catch(() => null)
+      .then((fetched) => {
+        const specs = fetched || {};
+        this._modeSpecs.set(entityId, specs);
+        this._modeSpecsPromises.delete(entityId);
+        this._lastSignature = null;
+        if (this.isConnected) this._render();
+        return specs;
+      });
+    this._modeSpecsPromises.set(entityId, promise);
+    return promise;
+  }
+
   async _getModeDefaults(entityId, mode, setpointEntity) {
     if (!mode || mode === NONE_OPTION) return null;
-    let specs = this._modeSpecs.get(entityId);
-    const cavities = this._resolveState().cavities;
-    if (!specs) {
-      const fallbackModes = cavities
-        .map((item) => item.entities && item.entities.oven_mode)
-        .filter((id) => !!id && id !== entityId);
-      const fetched = await fetchModeSpecs(this._hass, entityId, fallbackModes);
-      specs = fetched || {};
-      this._modeSpecs.set(entityId, specs);
-    }
+    const specs = await this._loadModeSpecs(entityId);
+    const spec = modeSpecForMode(specs, mode);
     const spState =
       setpointEntity && this._hass ? this._hass.states[setpointEntity] : null;
     const unit =
       (spState && spState.attributes && spState.attributes.unit_of_measurement) || "";
     let defaults = modeDefaultsForUnit(specs, mode, unit);
+    const cavities = this._resolveState().cavities;
     const cavity = cavities.find(
       (item) => item.entities && item.entities.oven_mode === entityId
     );
     const custom = cavity ? this._customModeDefault(cavity.modeDefaults, mode) : null;
     if (custom) {
       defaults = defaults || { temperature: null, minutes: null };
-      if (typeof custom.temperature === "number") {
+      if (
+        (!spec || !spec.control || spec.temperatureSupported) &&
+        typeof custom.temperature === "number"
+      ) {
         defaults.temperature = custom.temperature;
       }
-      if (typeof custom.minutes === "number") {
+      if (
+        (!spec || !spec.control || spec.timeSupported) &&
+        typeof custom.minutes === "number"
+      ) {
         defaults.minutes = custom.minutes;
       }
     }
@@ -2124,23 +2304,39 @@ class OvenCard extends HTMLElement {
     if (!draftKey || !mode || mode === NONE_OPTION) return;
     const setpointEntity = String(draftKey).split("|")[1] || "";
     const defaults = await this._getModeDefaults(entityId, mode, setpointEntity);
-    if (!defaults) return;
     const draft = this._drafts.get(draftKey);
     if (!draft || draft.mode !== mode) return;
     let changed = false;
-    if (draft.setpoint === null && typeof defaults.temperature === "number") {
+    if (
+      draft.setpoint === null &&
+      defaults &&
+      typeof defaults.temperature === "number"
+    ) {
       draft.setpoint = defaults.temperature;
       changed = true;
     }
-    if (draft.cookTime === null && typeof defaults.minutes === "number") {
+    if (
+      draft.cookTime === null &&
+      defaults &&
+      typeof defaults.minutes === "number"
+    ) {
       draft.cookTime = defaults.minutes;
       changed = true;
     }
-    if (changed) {
-      this._drafts.set(draftKey, draft);
-      this._lastSignature = null;
-      this._render();
+    const spec = modeSpecForMode(this._modeSpecs.get(entityId), mode);
+    if (spec && spec.control) {
+      if (!spec.temperatureSupported && draft.setpoint !== null) {
+        draft.setpoint = null;
+        changed = true;
+      }
+      if (!spec.timeSupported && draft.cookTime !== null) {
+        draft.cookTime = null;
+        changed = true;
+      }
     }
+    if (changed) this._drafts.set(draftKey, draft);
+    this._lastSignature = null;
+    if (this.isConnected) this._render();
   }
 
   _readSharedDraft(draftConfig) {
@@ -2481,6 +2677,20 @@ class OvenCard extends HTMLElement {
         ? this._drafts.get(draftKey)
         : null;
     if (!draft || !draft.mode) return Promise.resolve();
+    const modeEntity = dataset.modeEntity || "";
+    const modeSpecs = modeEntity ? this._modeSpecs.get(modeEntity) : null;
+    const modeSpec = modeSpecForMode(modeSpecs, draft.mode);
+    if (modeSpec && modeSpec.control && modeSpec.startable === false) {
+      this._startError = { entity: entityId, key: "start_mode_not_supported" };
+      this._lastSignature = null;
+      this._render();
+      return Promise.resolve();
+    }
+    const startDraft = { ...draft };
+    if (modeSpec && modeSpec.control) {
+      if (!modeSpec.temperatureSupported) startDraft.setpoint = null;
+      if (!modeSpec.timeSupported) startDraft.cookTime = null;
+    }
     if (this._startingKeys.has(draftKey)) return Promise.resolve();
     this._startingKeys.add(draftKey);
     const hadError = !!this._startError;
@@ -2490,8 +2700,8 @@ class OvenCard extends HTMLElement {
       this._render();
     }
     const run = this._hasStartCookingService()
-      ? this._startWithCookingService(entityId, draft)
-      : this._startLegacy(dataset, draft, entityId);
+      ? this._startWithCookingService(entityId, startDraft)
+      : this._startLegacy(dataset, startDraft, entityId);
     return run
       .catch(() => {
         const { shared } = this._resolveState();
@@ -2811,15 +3021,48 @@ class OvenCard extends HTMLElement {
     // The timer entity update re-renders the card as scheduled.
   }
 
+  _cancelDraft(button) {
+    if (!this._hass || !button) return Promise.resolve();
+    const draftKey = button.dataset.draftKey || "";
+    const helperMode = button.dataset.helperMode || "";
+    const helperTemp = button.dataset.helperTemperature || "";
+    const helperTime = button.dataset.helperTime || "";
+    this._startError = null;
+    if (draftKey) {
+      this._scheduleUI.delete(draftKey);
+      this._drafts.delete(draftKey);
+    }
+    this._lastSignature = null;
+    this._render();
+    if (helperMode && helperTemp && helperTime) {
+      return this._writeSharedDraft(
+        { mode: helperMode, temperature: helperTemp, time: helperTime },
+        "",
+        0,
+        0
+      ).catch(() => {});
+    }
+    return Promise.resolve();
+  }
+
   _cancelSchedule(button) {
     if (!this._hass || !button) return Promise.resolve();
     const timerActive = button.dataset.timerActive === "true";
     const timerId = button.dataset.timer || "";
     const draftKey = button.dataset.draftKey || "";
+    if (!timerActive) {
+      // Cancel while the finish-time editor is open: just close it and keep
+      // the configured mode, temperature and time draft untouched.
+      if (draftKey) this._scheduleUI.delete(draftKey);
+      this._startError = null;
+      this._lastSignature = null;
+      this._render();
+      return Promise.resolve();
+    }
     const helperMode = button.dataset.helperMode || "";
     const helperTemp = button.dataset.helperTemperature || "";
     const helperTime = button.dataset.helperTime || "";
-    if (timerActive && timerId) {
+    if (timerId) {
       this._callService("timer", "cancel", { entity_id: timerId }).catch(() => {});
     }
     if (draftKey) {
@@ -2978,6 +3221,8 @@ class OvenCard extends HTMLElement {
         this._stepScheduleTime(actionEl);
       } else if (action === "cancel-schedule") {
         this._cancelSchedule(actionEl);
+      } else if (action === "cancel-draft") {
+        this._cancelDraft(actionEl);
       } else if (action === "step-time") {
         this._stepTimePart(actionEl);
       } else if (action === "toggle-timer") {

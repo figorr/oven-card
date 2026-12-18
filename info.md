@@ -8,13 +8,16 @@ Oven Card is a custom card for Home Assistant that provides a clear, visual inte
 - Visual status per cavity: idle, ready, preheating, cooking, paused and finished
 - Current temperature gauge with cooking progress ring
 - Target temperature, remaining time, estimated finish time and progress bar
-- Shared oven section for door, divider, remote control, concise "Lock" / "Bloqueo" chip (closed/green when engaged, open/red when released; LocalThings reports off = locked), water tank, lamp, fast preheat, natural steam, sound, energy saving, ambient light, clock sync and diagnosis
-- Cooking controls: mode, temperature, cook time, Start and Stop; choosing a mode fills its default temperature and time, idle settings are a local draft and Start sends them atomically through LocalThings
+- Shared oven section for door, divider, remote control, concise "Lock" / "Bloqueo" chip (closed/green when engaged, open/red when released; LocalThings reports off = locked), water tank, lamp, fast preheat, natural steam, sound, energy saving, ambient light, clock sync and diagnosis; door/divider chips are colour coded (closed/fitted green, open/removed amber)
+- Cooking controls: mode, temperature, cook time, Start and Stop; choosing a mode fills its default temperature and time, idle settings are a local draft and Start sends them atomically through LocalThings; while a draft mode is selected but not started, Cancel replaces the disabled Stop button and clears the selection like "No selection"
 - "No selection" / "Sin elección" is the default idle state on every device: 0 temperature and 0 cook time, with Start disabled until a mode is chosen
+- Automatic divider-driven view with three independent configuration slots (Principal for 1 cavity, Superior/Inferior for 2 cavities) keeping their own names, shared-draft helpers and mode defaults; divider fitted (`on`) shows Superior + Inferior, divider removed (`off`) shows Principal only, while the card-editor preview follows the selected 1-cavity/2-cavities tab. Principal uses Superior's prefix/entities, defaults to "Main/Principal", auto-detects the shared divider from the sibling prefix, lists only the whole-oven modes currently exposed by LocalThings, and includes translations for those modes
 - Optional shared multi-device draft via Home Assistant helpers: idle selections and "No selection" resets sync across cards, views and devices
 - Optional delayed start ("Programar fin") using a timer helper plus a Home Assistant automation that starts the cook when the timer fires
 - Scheduled cook detection: LocalThings `End` state shown as "Scheduled"/"Programado" with the programmed mode, temperature and time, Start disabled and Stop enabled
 - Optional per-mode default temperature/time overrides (`mode_defaults`) to match the oven display's defaults; the visual editor prefills LocalThings modeSpec values and hides non-configurable modes like Autocook
+- Principal cooking modes sorted in the oven display's physical order with Spanish/Catalan/English labels
+- ModeSpec-aware cleaning modes: hides unsupported temperature, shows available time, disables remote Start/Schedule when LocalThings marks the mode non-startable, and sends mode + duration only for startable time-only modes
 - Timer toggle on the cook-time field to start with the oven's 23:59 maximum ("Indefinido"), with safe restrictions once cooking has started
 - Optional glance mode: header and shared status chips always visible, only running or scheduled cavities shown; while idle only lamp, sound and ambient light controls remain
 - Running cavities highlighted with a tinted background, coloured edge and pulsing status icon

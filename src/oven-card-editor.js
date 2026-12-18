@@ -1,13 +1,16 @@
 import { t } from "./translations.js";
 import { modeOrderRank, isAutocookMode, translateMode } from "./modes.js";
-import { fetchModeSpecs, modeDefaultsForUnit } from "./mode-specs.js";
+import {
+  fetchModeSpecs,
+  modeDefaultsForUnit,
+  modeSpecForMode,
+  modesForCavity,
+} from "./mode-specs.js";
 import {
   CAVITY_KEYS,
   ENTITY_SPECS,
   SHARED_KEYS,
-  cavityNameKey,
   detectOvenPrefixes,
-  prettyPrefix,
   resolveEntities,
   resolveSharedEntities,
 } from "./localthings.js";
@@ -128,7 +131,29 @@ class OvenCardEditor extends HTMLElement {
     if (!this._rendered) {
       this._rendered = true;
       this._render();
+      return;
     }
+    if (this._hassSignature(hass) !== this._hassSig) this._render();
+  }
+
+  _hassSignature(hass) {
+    if (!hass) return "";
+    return this._activeSlots()
+      .map(({ cavity: cav }) => {
+        const prefix = ((cav && cav.prefix) || "").trim();
+        const auto = resolveEntities(hass, { prefix });
+        const overrides = (cav && cav.entities) || {};
+        const modeEntity = Object.prototype.hasOwnProperty.call(overrides, "oven_mode")
+          ? overrides.oven_mode
+          : auto.oven_mode;
+        const stateObj = modeEntity && hass.states[modeEntity];
+        const options =
+          stateObj && stateObj.attributes && Array.isArray(stateObj.attributes.options)
+            ? stateObj.attributes.options.join("|")
+            : "";
+        return `${modeEntity || ""}:${options}`;
+      })
+      .join(";");
   }
 
   _dispatch() {
@@ -150,8 +175,8 @@ class OvenCardEditor extends HTMLElement {
       return;
     }
     this._modeSpecsLoading.add(entityId);
-    const fallbackModes = this._effectiveCavities()
-      .map((cav) => {
+    const fallbackModes = this._activeSlots()
+      .map(({ cavity: cav }) => {
         const prefix = ((cav && cav.prefix) || "").trim();
         const auto = resolveEntities(this._hass, { prefix });
         const overrides = (cav && cav.entities) || {};
@@ -176,29 +201,121 @@ class OvenCardEditor extends HTMLElement {
     return detectOvenPrefixes(this._hass);
   }
 
-  _effectiveCavities() {
+  _isSingleMode() {
     const c = this._config;
+    if (typeof c.single_cavity === "boolean") return c.single_cavity;
     if (Array.isArray(c.cavities) && c.cavities.length) {
-      return c.cavities.slice(0, 2).map((def) => ({ ...(def || {}) }));
+      return c.cavities.length === 1;
     }
+    return this._detectedPrefixes().length <= 1;
+  }
+
+  /**
+   * Legacy single-cavity configs stored the Principal name/draft/defaults in
+   * cavities[0]. Move those fields into main_cavity, keeping only the
+   * physical prefix/entities in cavities[0] so Superior and Principal stay
+   * independent.
+   */
+  _migrateLegacyMain() {
+    const c = this._config;
+    if (isPlainObject(c.main_cavity)) return c.main_cavity;
+    const first =
+      Array.isArray(c.cavities) && isPlainObject(c.cavities[0])
+        ? c.cavities[0]
+        : null;
+    const main = {};
+    if (first) {
+      for (const key of ["name", "draft", "mode_defaults"]) {
+        if (first[key] !== undefined) {
+          main[key] = JSON.parse(JSON.stringify(first[key]));
+          delete first[key];
+        }
+      }
+    }
+    c.main_cavity = main;
+    return main;
+  }
+
+  _ensureMainCavity() {
+    const main = this._migrateLegacyMain();
+    this._config.single_cavity = true;
+    return main;
+  }
+
+  _superiorViewDef(detected) {
+    const list = Array.isArray(this._config.cavities) ? this._config.cavities : [];
+    if (isPlainObject(list[0])) return list[0];
+    const prefix = detected[0] || "";
+    return prefix ? { prefix } : {};
+  }
+
+  _activeSlots() {
+    const c = this._config;
     const detected = this._detectedPrefixes();
-    if (detected.length) {
-      return detected.slice(0, 2).map((prefix) => ({ prefix }));
+    if (this._isSingleMode()) {
+      const superior = this._superiorViewDef(detected);
+      // When main_cavity is absent (legacy config), Principal temporarily
+      // reads the main-only fields from the Superior slot. Once main_cavity
+      // exists (even as {}), Principal is independent from Superior.
+      const main = isPlainObject(c.main_cavity) ? c.main_cavity : superior;
+      return [
+        {
+          key: "main",
+          cavity: {
+            ...superior,
+            name: main.name,
+            draft: main.draft,
+            mode_defaults: main.mode_defaults,
+          },
+        },
+      ];
     }
-    return [{}];
+    let defs;
+    if (Array.isArray(c.cavities) && c.cavities.length) {
+      defs = [c.cavities[0] || {}, c.cavities[1] || {}];
+    } else {
+      defs = [
+        detected[0] ? { prefix: detected[0] } : {},
+        detected[1] ? { prefix: detected[1] } : {},
+      ];
+    }
+    return defs.map((cavity, i) => ({ key: String(i), cavity }));
   }
 
   _ensureConfigCavities() {
-    if (!Array.isArray(this._config.cavities) || !this._config.cavities.length) {
-      this._config.cavities = this._effectiveCavities();
+    const c = this._config;
+    const single = this._isSingleMode();
+    if (!Array.isArray(c.cavities)) c.cavities = [];
+    const list = c.cavities;
+    const want = single ? 1 : 2;
+    while (list.length < want) {
+      const detected = this._detectedPrefixes();
+      const idx = list.length;
+      const used = new Set(
+        list
+          .map((def) => (def && typeof def.prefix === "string" ? def.prefix.trim() : ""))
+          .filter(Boolean)
+      );
+      const candidate = detected.find((prefix) => !used.has(prefix)) || detected[idx] || "";
+      list.push(candidate ? { prefix: candidate } : {});
     }
-    return this._config.cavities;
+    if (!single && list.length > 2) list.length = 2;
+    return list;
   }
 
-  _suggestedName(prefix) {
-    const key = cavityNameKey(prefix);
-    if (key) return t(this._hass, key);
-    return prettyPrefix(prefix);
+  _storageForMainFields(slot) {
+    if (slot === "main") return this._ensureMainCavity();
+    const list = this._ensureConfigCavities();
+    const i = Number(slot);
+    if (!list[i]) list[i] = {};
+    return list[i];
+  }
+
+  _storageForPhysical(slot) {
+    const list = this._ensureConfigCavities();
+    const i = slot === "main" ? 0 : Number(slot);
+    if (!list[i]) list[i] = {};
+    return list[i];
   }
 
   _render() {
@@ -213,12 +330,16 @@ class OvenCardEditor extends HTMLElement {
 
     const c = this._config;
     const detected = this._detectedPrefixes();
-    const cavities = this._effectiveCavities();
-    const count = cavities.length > 1 ? 2 : 1;
+    const slots = this._activeSlots();
+    const count = slots.length > 1 ? 2 : 1;
     const showExtras = c.show_extras !== false;
     const glanceMode = c.glance_mode === true;
     const sharedOverrides = c.entities || {};
-    const sharedAuto = resolveSharedEntities(hass, cavities, {});
+    const sharedAuto = resolveSharedEntities(
+      hass,
+      slots.map((slot) => slot.cavity),
+      {}
+    );
     const sharedHasOverrides = Object.keys(sharedOverrides).length > 0;
     const sharedOpenAttr = this._openAdvanced.shared ? " open" : "";
 
@@ -242,27 +363,29 @@ class OvenCardEditor extends HTMLElement {
       return pickerHTML(key, value, 'data-shared="true"');
     }).join("");
 
-    const cavityHTML = cavities.map((cav, i) => {
+    const cavityHTML = slots.map((slot, i) => {
+      const cav = slot.cavity;
+      const slotKey = slot.key;
       const prefix = ((cav && cav.prefix) || "").trim();
       const nameValue = (cav && cav.name) || "";
       const autoResolved = resolveEntities(hass, { prefix });
       const overrides = (cav && cav.entities) || {};
       const hasOverrides = Object.keys(overrides).length > 0;
-      const openAttr = this._openAdvanced[String(i)] ? " open" : "";
+      const openAttr = this._openAdvanced[slotKey] ? " open" : "";
 
       const entityRows = CAVITY_KEYS.map((key) => {
         const hasOwn = Object.prototype.hasOwnProperty.call(overrides, key);
         const value = hasOwn ? overrides[key] || "" : autoResolved[key] || "";
-        return pickerHTML(key, value, `data-cavity="${i}"`);
+        return pickerHTML(key, value, `data-cavity="${esc(slotKey)}"`);
       }).join("");
 
       const draft = (cav && cav.draft) || {};
-      const draftOpenAttr = this._openAdvanced[`draft-${i}`] ? " open" : "";
+      const draftOpenAttr = this._openAdvanced[`draft-${slotKey}`] ? " open" : "";
       const draftPicker = (field, domain, labelKey) => `<div class="entity-row">
         <label class="field-label">${esc(L(labelKey))}</label>
         <ha-entity-picker
           data-draft-field="${esc(field)}"
-          data-cavity="${i}"
+          data-cavity="${esc(slotKey)}"
           data-domain="${esc(domain)}"
           value="${esc(typeof draft[field] === "string" ? draft[field] : "")}"
         ></ha-entity-picker>
@@ -274,7 +397,7 @@ class OvenCardEditor extends HTMLElement {
         draftPicker("timer", "timer", "editor_draft_timer"),
       ].join("");
 
-      const defaultsOpenAttr = this._openAdvanced[`defaults-${i}`] ? " open" : "";
+      const defaultsOpenAttr = this._openAdvanced[`defaults-${slotKey}`] ? " open" : "";
       const configuredDefaults =
         cav && cav.mode_defaults && typeof cav.mode_defaults === "object"
           ? cav.mode_defaults
@@ -291,9 +414,28 @@ class OvenCardEditor extends HTMLElement {
             return k !== "no_operation" && k !== "nooperation" && !isAutocookMode(option);
           })
         : [];
-      const allModes = [...rawModeOptions];
-      for (const key of Object.keys(configuredDefaults)) {
-        if (!allModes.includes(key) && !isAutocookMode(key)) allModes.push(key);
+      const expectedGroup = slotKey === "main" ? "single" : slotKey === "0" ? "upper" : "lower";
+      let allModes = [...rawModeOptions];
+      if (modeSpecs) {
+        const optionGroups = new Set();
+        for (const option of rawModeOptions) {
+          const entry = modeSpecForMode(modeSpecs, option);
+          if (entry && entry.cavity) optionGroups.add(entry.cavity);
+        }
+        const expectedModes = modesForCavity(modeSpecs, expectedGroup).filter(
+          (mode) => !isAutocookMode(mode)
+        );
+        // The select entity only exposes the mode set for the current divider
+        // state. When editing the other tab (Principal vs Superior), use the
+        // modeSpec's cavity group so all three configurations stay editable.
+        if (optionGroups.size && !optionGroups.has(expectedGroup) && expectedModes.length) {
+          allModes = expectedModes;
+        }
+        allModes = allModes.filter((mode) => {
+          const entry = modeSpecForMode(modeSpecs, mode);
+          if (!entry || !entry.control) return true;
+          return entry.temperatureSupported || entry.timeSupported;
+        });
       }
       allModes.sort((a, b) => modeOrderRank(a) - modeOrderRank(b));
 
@@ -355,11 +497,11 @@ class OvenCardEditor extends HTMLElement {
         return `<div class="mode-default-row" data-mode="${esc(mode)}">
           <span class="mode-default-name" title="${esc(mode)}">${esc(translateMode(hass, mode))}</span>
           <div class="mode-default-field">
-            <input type="number" class="mode-default-input" data-cavity="${i}" data-mode="${esc(mode)}" data-mode-field="temperature" data-default-temperature="${esc(defaultTempAttr)}" value="${esc(tempValue)}" placeholder="—" step="${spStep}"${attrText(spAttrs, "min")}${attrText(spAttrs, "max")} aria-label="${esc(translateMode(hass, mode))} ${esc(L("editor_mode_defaults_temperature"))}">
+            <input type="number" class="mode-default-input" data-cavity="${esc(slotKey)}" data-mode="${esc(mode)}" data-mode-field="temperature" data-default-temperature="${esc(defaultTempAttr)}" value="${esc(tempValue)}" placeholder="—" step="${spStep}"${attrText(spAttrs, "min")}${attrText(spAttrs, "max")} aria-label="${esc(translateMode(hass, mode))} ${esc(L("editor_mode_defaults_temperature"))}">
             <span class="mode-default-unit">${esc(spUnit)}</span>
           </div>
           <div class="mode-default-field">
-            <input type="number" class="mode-default-input" data-cavity="${i}" data-mode="${esc(mode)}" data-mode-field="time" data-default-time="${esc(defaultTimeAttr)}" value="${esc(timeValue)}" placeholder="—" step="${timeStep}"${attrText(timeAttrs, "min")}${attrText(timeAttrs, "max")} aria-label="${esc(translateMode(hass, mode))} ${esc(L("editor_mode_defaults_time"))}">
+            <input type="number" class="mode-default-input" data-cavity="${esc(slotKey)}" data-mode="${esc(mode)}" data-mode-field="time" data-default-time="${esc(defaultTimeAttr)}" value="${esc(timeValue)}" placeholder="—" step="${timeStep}"${attrText(timeAttrs, "min")}${attrText(timeAttrs, "max")} aria-label="${esc(translateMode(hass, mode))} ${esc(L("editor_mode_defaults_time"))}">
             <span class="mode-default-unit">${esc(timeUnit)}</span>
           </div>
         </div>`;
@@ -380,12 +522,12 @@ class OvenCardEditor extends HTMLElement {
         <div class="field-row">
           <div>
             <label class="field-label">${esc(L("editor_name"))}</label>
-            <input type="text" class="name-input" data-cavity="${i}"
-              value="${esc(nameValue)}" placeholder="${esc(L("editor_name_placeholder"))}">
+            <input type="text" class="name-input" data-cavity="${esc(slotKey)}"
+              value="${esc(nameValue)}" placeholder="${esc(L(count === 1 ? "editor_name_placeholder_main" : "editor_name_placeholder"))}">
           </div>
           <div>
             <label class="field-label">${esc(L("editor_prefix"))}</label>
-            <input type="text" class="prefix-input" data-cavity="${i}"
+            <input type="text" class="prefix-input" data-cavity="${esc(slotKey)}"
               value="${esc(prefix)}" list="oc-prefixes" autocomplete="off">
           </div>
         </div>
@@ -395,21 +537,21 @@ class OvenCardEditor extends HTMLElement {
             ? esc(L("editor_detected", { list: detected.join(", ") }))
             : esc(L("editor_none_detected"))
         }</div>
-        <details class="advanced" data-cavity="draft-${i}"${draftOpenAttr}>
+        <details class="advanced" data-cavity="draft-${esc(slotKey)}"${draftOpenAttr}>
           <summary>${esc(L("editor_shared_draft"))}</summary>
           <div class="hint" style="margin-bottom:8px;">${esc(L("editor_shared_draft_hint"))}</div>
           ${draftRows}
         </details>
-        <details class="advanced" data-cavity="defaults-${i}"${defaultsOpenAttr}>
+        <details class="advanced" data-cavity="defaults-${esc(slotKey)}"${defaultsOpenAttr}>
           <summary>${esc(L("editor_mode_defaults"))}</summary>
           <div class="hint" style="margin-bottom:8px;">${esc(L("editor_mode_defaults_hint"))}</div>
           ${defaultsTableHTML}
         </details>
-        <details class="advanced" data-cavity="${i}"${openAttr}>
+        <details class="advanced" data-cavity="${esc(slotKey)}"${openAttr}>
           <summary>${esc(L("editor_advanced"))}</summary>
           <div class="hint" style="margin-bottom:8px;">${esc(L("editor_entities_hint"))}</div>
           ${entityRows}
-          ${hasOverrides ? `<button type="button" class="reset-btn" data-reset-cavity="${i}">${esc(L("editor_reset_entities"))}</button>` : ""}
+          ${hasOverrides ? `<button type="button" class="reset-btn" data-reset-cavity="${esc(slotKey)}">${esc(L("editor_reset_entities"))}</button>` : ""}
         </details>
       </div>`;
     }).join("");
@@ -453,6 +595,7 @@ class OvenCardEditor extends HTMLElement {
       </div>`;
 
     this._attachListeners(root);
+    this._hassSig = this._hassSignature(hass);
   }
 
   _attachListeners(root) {
@@ -470,12 +613,22 @@ class OvenCardEditor extends HTMLElement {
 
     root.querySelectorAll(".segmented button").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const newCount = Number(btn.dataset.count);
-        const current = this._effectiveCavities();
-        const next = newCount === 2
-          ? [current[0] || {}, current[1] || {}]
-          : [current[0] || {}];
-        this._config.cavities = next;
+        const targetSingle = Number(btn.dataset.count) === 1;
+        const wasSingle = this._isSingleMode();
+        if (wasSingle) {
+          // Preserve legacy Principal fields before switching to two cavities.
+          this._migrateLegacyMain();
+        } else {
+          // Materialize Superior and Inferior before switching to one cavity.
+          this._ensureConfigCavities();
+        }
+        if (targetSingle) {
+          this._config.single_cavity = true;
+          if (!isPlainObject(this._config.main_cavity)) this._config.main_cavity = {};
+        } else {
+          this._config.single_cavity = false;
+          this._ensureConfigCavities();
+        }
         this._dispatch();
         this._suppressRender = false;
         this._render();
@@ -502,7 +655,7 @@ class OvenCardEditor extends HTMLElement {
 
     root.querySelectorAll(".mode-default-input").forEach((input) => {
       input.addEventListener("change", () => {
-        const i = Number(input.dataset.cavity);
+        const slot = input.dataset.cavity;
         const mode = input.dataset.mode;
         const field = input.dataset.modeField;
         if (!mode || !["temperature", "time"].includes(field)) return;
@@ -527,12 +680,11 @@ class OvenCardEditor extends HTMLElement {
           if (Number.isFinite(max)) result = Math.min(max, result);
           value = result;
         }
-        const list = this._ensureConfigCavities();
-        if (!list[i]) list[i] = {};
-        if (!list[i].mode_defaults || typeof list[i].mode_defaults !== "object") {
-          list[i].mode_defaults = {};
+        const target = this._storageForMainFields(slot);
+        if (!target.mode_defaults || typeof target.mode_defaults !== "object") {
+          target.mode_defaults = {};
         }
-        const defaults = list[i].mode_defaults;
+        const defaults = target.mode_defaults;
         const existing = defaults[mode];
         const entry =
           typeof existing === "number"
@@ -544,7 +696,7 @@ class OvenCardEditor extends HTMLElement {
         else entry[field] = value;
         if (Object.keys(entry).length) defaults[mode] = entry;
         else delete defaults[mode];
-        if (!Object.keys(defaults).length) delete list[i].mode_defaults;
+        if (!Object.keys(defaults).length) delete target.mode_defaults;
         if (value === null) {
           const fallback =
             field === "temperature"
@@ -560,12 +712,10 @@ class OvenCardEditor extends HTMLElement {
 
     root.querySelectorAll(".name-input").forEach((input) => {
       input.addEventListener("change", () => {
-        const i = Number(input.dataset.cavity);
-        const list = this._ensureConfigCavities();
-        if (!list[i]) list[i] = {};
+        const target = this._storageForMainFields(input.dataset.cavity);
         const value = input.value.trim();
-        if (value) list[i].name = value;
-        else delete list[i].name;
+        if (value) target.name = value;
+        else delete target.name;
         this._dispatch();
         this._suppressRender = false;
         this._render();
@@ -574,12 +724,10 @@ class OvenCardEditor extends HTMLElement {
 
     root.querySelectorAll(".prefix-input").forEach((input) => {
       input.addEventListener("change", () => {
-        const i = Number(input.dataset.cavity);
-        const list = this._ensureConfigCavities();
-        if (!list[i]) list[i] = {};
+        const target = this._storageForPhysical(input.dataset.cavity);
         const value = input.value.trim();
-        if (value) list[i].prefix = value;
-        else delete list[i].prefix;
+        if (value) target.prefix = value;
+        else delete target.prefix;
         this._dispatch();
         this._suppressRender = false;
         this._render();
@@ -591,9 +739,8 @@ class OvenCardEditor extends HTMLElement {
         if (btn.hasAttribute("data-reset-shared")) {
           delete this._config.entities;
         } else {
-          const i = Number(btn.dataset.resetCavity);
-          const list = this._ensureConfigCavities();
-          if (list[i]) delete list[i].entities;
+          const target = this._storageForPhysical(btn.dataset.resetCavity);
+          if (target) delete target.entities;
         }
         this._dispatch();
         this._suppressRender = false;
@@ -608,18 +755,16 @@ class OvenCardEditor extends HTMLElement {
       picker.addEventListener("value-changed", (e) => {
         const value = (e.detail && e.detail.value) || "";
         if (picker.dataset.draftField) {
-          const i = Number(picker.dataset.cavity);
+          const target = this._storageForMainFields(picker.dataset.cavity);
           const field = picker.dataset.draftField;
-          const list = this._ensureConfigCavities();
-          if (!list[i]) list[i] = {};
           if (value) {
-            if (!list[i].draft || typeof list[i].draft !== "object") {
-              list[i].draft = {};
+            if (!target.draft || typeof target.draft !== "object") {
+              target.draft = {};
             }
-            list[i].draft[field] = value;
-          } else if (list[i].draft && typeof list[i].draft === "object") {
-            delete list[i].draft[field];
-            if (!Object.keys(list[i].draft).length) delete list[i].draft;
+            target.draft[field] = value;
+          } else if (target.draft && typeof target.draft === "object") {
+            delete target.draft[field];
+            if (!Object.keys(target.draft).length) delete target.draft;
           }
           this._dispatch();
           return;
@@ -629,16 +774,18 @@ class OvenCardEditor extends HTMLElement {
           if (!this._config.entities) this._config.entities = {};
           this._config.entities[key] = value;
         } else {
-          const i = Number(picker.dataset.cavity);
-          const list = this._ensureConfigCavities();
-          if (!list[i]) list[i] = {};
-          if (!list[i].entities) list[i].entities = {};
-          list[i].entities[key] = value;
+          const target = this._storageForPhysical(picker.dataset.cavity);
+          if (!target.entities) target.entities = {};
+          target.entities[key] = value;
         }
         this._dispatch();
       });
     });
   }
+}
+
+function isPlainObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 function esc(value) {

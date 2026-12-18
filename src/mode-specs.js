@@ -25,13 +25,50 @@ export function parseModeSpecs(entries) {
   const out = {};
   for (const entry of entries) {
     if (!entry || typeof entry !== "object" || !entry.mode) continue;
+    const control = String(entry.control || "").trim();
+    const tempValues = [
+      entry.tempDefaultC,
+      entry.tempDefaultF,
+      entry.tempMinC,
+      entry.tempMinF,
+      entry.tempMaxC,
+      entry.tempMaxF,
+    ];
+    const temperatureSupported = tempValues.some((value) => toNumber(value) !== null);
+    const timeSupported =
+      toMinutes(entry.timeDefault) !== null ||
+      toMinutes(entry.timeMin) !== null ||
+      toMinutes(entry.timeMax) !== null;
     out[entry.mode] = {
       tempC: toNumber(entry.tempDefaultC),
       tempF: toNumber(entry.tempDefaultF),
       minutes: toMinutes(entry.timeDefault),
+      cavity: String(entry.cavity || "").trim().toLowerCase(),
+      control: control.toLowerCase(),
+      startable: !control || control.toLowerCase() === "start&setting",
+      temperatureSupported,
+      timeSupported,
     };
   }
   return out;
+}
+
+/** Look up a modeSpec entry ignoring case and punctuation. */
+export function modeSpecForMode(specs, mode) {
+  if (!specs || !mode) return null;
+  if (specs[mode]) return specs[mode];
+  const normalized = modeBlank(mode);
+  const matchKey = Object.keys(specs).find((key) => modeBlank(key) === normalized);
+  return matchKey ? specs[matchKey] : null;
+}
+
+/** Modes declared in modeSpec for a cavity group ("single", "upper", "lower"). */
+export function modesForCavity(specs, cavity) {
+  if (!specs || !cavity) return [];
+  const group = String(cavity).trim().toLowerCase();
+  return Object.entries(specs)
+    .filter(([, entry]) => entry && entry.cavity === group)
+    .map(([mode]) => mode);
 }
 
 async function resolveDeviceId(hass, entityId) {
@@ -100,12 +137,7 @@ export async function fetchModeSpecs(hass, entityId, fallbackEntityIds = []) {
 
 export function modeDefaultsForUnit(specs, mode, unit) {
   if (!specs || !mode) return null;
-  let defaults = specs[mode];
-  if (!defaults) {
-    const normalized = modeBlank(mode);
-    const matchKey = Object.keys(specs).find((key) => modeBlank(key) === normalized);
-    if (matchKey) defaults = specs[matchKey];
-  }
+  const defaults = modeSpecForMode(specs, mode);
   if (!defaults) return null;
   let temp = /F/i.test(unit) ? defaults.tempF : defaults.tempC;
   if (typeof temp !== "number") {

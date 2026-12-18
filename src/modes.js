@@ -1,8 +1,56 @@
 import { tOptional } from "./translations.js";
 
 // Preferred display order for cooking modes, following the oven's own panel.
-// Prefixes (Upper/Lower) are stripped before ranking.
+// Whole-oven (Principal) modes use the physical display order from the oven.
 export const MODE_ORDER = [
+  "conventional",
+  "large_grill",
+  "small_grill",
+  "fan_grill",
+  "convection",
+  "eco_convection",
+  "top_heat_pluse_convection",
+  "top_heat_plus_convection",
+  "top_convection",
+  "bottom_heat_pluse_convection",
+  "bottom_heat_plus_convection",
+  "bottom",
+  "bottom_convection",
+  "pro_roasting",
+  "pro_roast",
+  "natural_steam",
+  "air_sousvide",
+  "keep_warm",
+  "plate_warm",
+  "defrost",
+  "clean_air_pyro",
+  "steam_clean",
+  "air_fry",
+  "air_fryer",
+  "autocook",
+  "convection_bake",
+  "convection_broil",
+  "convection_roast",
+  "broil",
+  "steam_bake",
+  "steam_roast",
+  "frozen_pizza_plus",
+  "slow_cook",
+  "bread_proof",
+  "dehydrate",
+  "self_clean",
+  "descale",
+  "drain",
+  "healthycook1",
+  "healthycook2",
+  "healthycook3",
+  "healthycook4",
+  "healthycook5",
+  "healthycook6",
+];
+
+// Upper/Lower cavity mode order kept separately from the whole-oven panel.
+const PREFIXED_MODE_ORDER = [
   "convection",
   "top_convection",
   "conventional",
@@ -10,7 +58,9 @@ export const MODE_ORDER = [
   "small_grill",
   "bottom_convection",
   "bottom_heat_plus_convection",
+  "bottom_heat_pluse_convection",
   "top_heat_plus_convection",
+  "top_heat_pluse_convection",
   "plate_warm",
   "keep_warm",
   "bottom",
@@ -39,13 +89,17 @@ export const MODE_ORDER = [
 ];
 
 export function modeOrderRank(value) {
-  const snake = String(value || "")
+  const text = String(value || "");
+  const prefixed =
+    /^(upper|lower)([\s_-]|$)/i.test(text) || /^(upper|lower)[A-Za-z]/i.test(text);
+  const snake = text
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .replace(/[\s-]+/g, "_")
     .toLowerCase();
   const base = snake.replace(/^(upper|lower)_?/, "");
-  const idx = MODE_ORDER.indexOf(base);
-  return idx === -1 ? MODE_ORDER.length : idx;
+  const order = prefixed ? PREFIXED_MODE_ORDER : MODE_ORDER;
+  const idx = order.indexOf(base);
+  return idx === -1 ? order.length : idx;
 }
 
 export function isAutocookMode(value) {

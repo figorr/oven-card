@@ -275,9 +275,22 @@ export function resolveSharedEntities(hass, cavityDefs, overrides) {
       continue;
     }
     let auto = null;
+    const candidatePrefixes = [];
     for (const def of defs) {
       const prefix = ((def && def.prefix) || "").trim();
-      if (!prefix) continue;
+      if (prefix && !candidatePrefixes.includes(prefix)) {
+        candidatePrefixes.push(prefix);
+      }
+    }
+    // Shared entities such as the divider may live on a sibling prefix
+    // (e.g. horno_inferior_divisor) even when the card is configured for a
+    // single cavity with only the upper prefix.
+    for (const detected of detectOvenPrefixes(hass)) {
+      if (!candidatePrefixes.includes(detected)) {
+        candidatePrefixes.push(detected);
+      }
+    }
+    for (const prefix of candidatePrefixes) {
       const found = resolveBySuffix(hass, prefix, key);
       if (found) {
         auto = found;

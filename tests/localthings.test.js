@@ -194,6 +194,19 @@ test("splits shared oven entities from cavity entities", () => {
   assert.equal(cavities[1].start, "button.horno_inferior_iniciar_coccion");
 });
 
+test("single upper cavity still resolves shared divider from lower sibling", () => {
+  const hass = hassFrom(SPANISH_IDS, "es");
+  const { shared, cavities } = resolveCardEntities(
+    hass,
+    [{ prefix: "horno_superior" }],
+    {}
+  );
+  assert.equal(cavities.length, 1);
+  assert.equal(shared.divider, "binary_sensor.horno_inferior_divisor");
+  assert.equal(shared.door, "binary_sensor.horno_superior_puerta");
+  assert.equal(cavities[0].divider, undefined);
+});
+
 test("top-level shared overrides force, replace or hide entities", () => {
   const hass = hassFrom(SPANISH_IDS, "es");
   const defs = [{ prefix: "horno_superior" }, { prefix: "horno_inferior" }];
