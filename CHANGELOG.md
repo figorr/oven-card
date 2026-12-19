@@ -1,3 +1,10 @@
+## [1.8.1](https://github.com/figorr/oven-card/compare/v1.8.0...v1.8.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* calculate remaining cook time from finish_time ([92fa73e](https://github.com/figorr/oven-card/commit/92fa73e24ae9872a61159262803243b9486b6b24))
+
 # [1.8.0](https://github.com/figorr/oven-card/compare/v1.7.0...v1.8.0) (2026-12-19)
 
 
