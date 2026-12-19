@@ -187,5 +187,6 @@
   "finish_at_time": "Finaliza a las",
   "power_on": "Encendido",
   "power_off": "Apagado",
-  "entity_power": "Encendido (Power)"
+  "entity_power": "Encendido (Power)",
+  "power": "Encendido"
 }

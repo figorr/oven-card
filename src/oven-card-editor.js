@@ -13,6 +13,7 @@ import {
   detectOvenPrefixes,
   resolveEntities,
   resolveSharedEntities,
+  specDomains,
 } from "./localthings.js";
 
 const EDITOR_STYLE = `
@@ -350,7 +351,7 @@ class OvenCardEditor extends HTMLElement {
         <label class="field-label">${esc(label)}</label>
         <ha-entity-picker
           data-entity-key="${esc(key)}"
-          data-domain="${esc(spec.domain)}"
+          data-domain="${esc(specDomains(spec).join(","))}"
           ${attrs}
           value="${esc(value)}"
         ></ha-entity-picker>
@@ -750,8 +751,11 @@ class OvenCardEditor extends HTMLElement {
 
     root.querySelectorAll("ha-entity-picker").forEach((picker) => {
       picker.hass = hass;
-      const domain = picker.dataset.domain;
-      if (domain) picker.includeDomains = [domain];
+      const domains = String(picker.dataset.domain || "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (domains.length) picker.includeDomains = domains;
       picker.addEventListener("value-changed", (e) => {
         const value = (e.detail && e.detail.value) || "";
         if (picker.dataset.draftField) {

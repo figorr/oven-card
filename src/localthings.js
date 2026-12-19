@@ -80,9 +80,11 @@ export const ENTITY_SPECS = {
     suffixes: { es: ["divisor"], en: ["divider"] },
   },
   power: {
-    domain: "switch",
-    // Old LocalThings Spanish power switch used "Energía" (energia);
-    // current releases name it "Encendido" (encendido). English is "Power".
+    // Read-only oven/ranges expose power as binary_sensor; writable boards
+    // keep it as switch. Old LocalThings Spanish power used "Energía"
+    // (energia), current Spanish uses "Encendido" (encendido), English "Power".
+    domain: "binary_sensor",
+    domains: ["binary_sensor", "switch"],
     suffixes: { es: ["energia", "encendido"], en: ["power"] },
   },
   lamp: {
@@ -179,13 +181,23 @@ function suffixesFor(hass, spec) {
   return out;
 }
 
+export function specDomains(spec) {
+  if (!spec) return [];
+  if (Array.isArray(spec.domains) && spec.domains.length) {
+    return spec.domains.filter(Boolean);
+  }
+  return spec.domain ? [spec.domain] : [];
+}
+
 /** Resolve one entity key from a prefix by checking existing hass states. */
 export function resolveBySuffix(hass, prefix, key) {
   const spec = ENTITY_SPECS[key];
   if (!spec || !hass || !hass.states || !prefix) return null;
-  for (const suffix of suffixesFor(hass, spec)) {
-    const id = `${spec.domain}.${prefix}_${suffix}`;
-    if (hass.states[id]) return id;
+  for (const domain of specDomains(spec)) {
+    for (const suffix of suffixesFor(hass, spec)) {
+      const id = `${domain}.${prefix}_${suffix}`;
+      if (hass.states[id]) return id;
+    }
   }
   return null;
 }

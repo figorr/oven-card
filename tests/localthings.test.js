@@ -331,6 +331,42 @@ test("Spanish power switch resolves as power and is not mistaken for energy savi
   );
 });
 
+test("power resolves both writable switch and read-only binary_sensor forms", () => {
+  const currentReadOnly = hassFrom(
+    ["binary_sensor.horno_superior_encendido"],
+    "es"
+  );
+  assert.equal(
+    resolveEntities(currentReadOnly, { prefix: "horno_superior" }).power,
+    "binary_sensor.horno_superior_encendido"
+  );
+
+  const legacyReadOnly = hassFrom(
+    ["binary_sensor.horno_superior_energia"],
+    "es"
+  );
+  assert.equal(
+    resolveEntities(legacyReadOnly, { prefix: "horno_superior" }).power,
+    "binary_sensor.horno_superior_energia"
+  );
+
+  const bothForms = hassFrom(
+    ["switch.horno_superior_energia", "binary_sensor.horno_superior_encendido"],
+    "es"
+  );
+  assert.equal(
+    resolveEntities(bothForms, { prefix: "horno_superior" }).power,
+    "binary_sensor.horno_superior_encendido",
+    "read-only binary_sensor wins when both forms exist"
+  );
+
+  const englishReadOnly = hassFrom(["binary_sensor.oven_upper_power"], "en");
+  assert.equal(
+    resolveEntities(englishReadOnly, { prefix: "oven_upper" }).power,
+    "binary_sensor.oven_upper_power"
+  );
+});
+
 test("cavity naming helpers", () => {
   assert.equal(cavityNameKey("horno_superior"), "upper");
   assert.equal(cavityNameKey("horno_inferior"), "lower");

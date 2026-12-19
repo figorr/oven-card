@@ -187,5 +187,6 @@
   "finish_at_time": "Finalitza a les",
   "power_on": "Encès",
   "power_off": "Apagat",
-  "entity_power": "Encesa (Power)"
+  "entity_power": "Encesa (Power)",
+  "power": "Encesa"
 }

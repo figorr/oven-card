@@ -345,25 +345,40 @@ const STYLE = `
     text-overflow: ellipsis;
   }
   .oven-schedule-times {
-    display: flex;
-    align-items: stretch;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: 17px auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 7px;
+    row-gap: 6px;
+    align-items: center;
     min-width: 0;
   }
-  .oven-schedule-rows {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+  .oven-schedule-times .fact {
+    display: contents;
   }
-  .oven-schedule-edit-btn {
-    flex: 0 0 auto;
+  .oven-schedule-times .fact > ha-icon { grid-column: 1; }
+  .oven-schedule-times .fact > .fact-label { grid-column: 2; }
+  .oven-schedule-times .fact > .fact-value {
+    grid-column: 4;
+    margin-left: 0;
+    justify-self: end;
+  }
+  .oven-schedule-start > ha-icon,
+  .oven-schedule-start > .fact-label,
+  .oven-schedule-start > .fact-value { grid-row: 1; }
+  .oven-schedule-finish > ha-icon,
+  .oven-schedule-finish > .fact-label,
+  .oven-schedule-finish > .fact-value { grid-row: 2; }
+  .oven-schedule-times .oven-schedule-edit-btn {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    align-self: stretch;
+    justify-self: center;
     display: flex;
     align-items: center;
     justify-content: center;
-    min-width: 38px;
-    padding: 4px 9px;
+    min-width: 30px;
+    padding: 3px 6px;
     border: 1px dashed color-mix(in srgb, var(--oc-blue) 45%, transparent);
     border-radius: 8px;
     background: transparent;
@@ -1409,7 +1424,7 @@ class OvenCard extends HTMLElement {
       if (dividerRaw === "on") addChip("mdi:view-split-horizontal", L("divider_on"), "ok");
       else if (dividerRaw === "off") addChip("mdi:view-split-horizontal", L("divider_off"), "warn");
     }
-    if (shared.power) {
+    if (shared.power && String(shared.power).startsWith("binary_sensor.")) {
       const powerRaw = statusOf("power");
       if (powerRaw === "on") addChip("mdi:power", L("power_on"), "ok");
       else if (powerRaw === "off") addChip("mdi:power", L("power_off"), "");
@@ -1451,7 +1466,11 @@ class OvenCard extends HTMLElement {
     const tiles = [];
     const glanceIdle = options.glanceIdle === true;
     const glanceIdleAllowed = new Set(["lamp", "sound", "ambient_light"]);
-    for (const item of EXTRA_TOGGLES) {
+    const toggleItems =
+      shared.power && String(shared.power).startsWith("switch.")
+        ? [{ key: "power", labelKey: "power", icon: "mdi:power" }, ...EXTRA_TOGGLES]
+        : EXTRA_TOGGLES;
+    for (const item of toggleItems) {
       if (glanceIdle && !glanceIdleAllowed.has(item.key)) continue;
       const entityId = shared[item.key];
       if (!entityId) continue;
@@ -1461,7 +1480,7 @@ class OvenCard extends HTMLElement {
       const icon = on && item.activeIcon ? item.activeIcon : item.icon;
       tiles.push(`<button type="button" class="extra-tile${on ? " on" : ""}" data-action="toggle" data-entity="${esc(entityId)}" aria-pressed="${on}"${disabled ? " disabled" : ""}>
         <ha-icon icon="${icon}"></ha-icon>
-        <span>${esc(L(item.key))}</span>
+        <span>${esc(L(item.labelKey || item.key))}</span>
       </button>`);
     }
     if (!glanceIdle) {
@@ -1772,17 +1791,15 @@ class OvenCard extends HTMLElement {
       const editTitle = L("oven_schedule_time_edit");
       const finishDisplay = finishValue || "-";
       facts.push(`<div class="oven-schedule-times">
-        <div class="oven-schedule-rows">
-          <div class="fact" title="${esc(startTitle)}">
-            <ha-icon icon="mdi:play-circle-outline"></ha-icon>
-            <span class="fact-label">${esc(L("start_at"))}</span>
-            <span class="fact-value">${esc(startValue || "-")}</span>
-          </div>
-          <div class="fact">
-            <ha-icon icon="mdi:calendar-clock"></ha-icon>
-            <span class="fact-label">${esc(L("finish_at"))}</span>
-            <span class="fact-value">${esc(finishDisplay)}</span>
-          </div>
+        <div class="fact oven-schedule-start" title="${esc(startTitle)}">
+          <ha-icon icon="mdi:play-circle-outline"></ha-icon>
+          <span class="fact-label">${esc(L("start_at"))}</span>
+          <span class="fact-value">${esc(startValue || "-")}</span>
+        </div>
+        <div class="fact oven-schedule-finish">
+          <ha-icon icon="mdi:calendar-clock"></ha-icon>
+          <span class="fact-label">${esc(L("finish_at"))}</span>
+          <span class="fact-value">${esc(finishDisplay)}</span>
         </div>
         <button type="button" class="oven-schedule-edit-btn" data-action="edit-oven-schedule" data-draft-key="${esc(draftKey)}" data-cook-minutes="${esc(scheduledCookMinutes !== null ? scheduledCookMinutes : "")}" title="${esc(editTitle)}" aria-label="${esc(`${L("finish_at")}: ${finishDisplay}. ${editTitle}`)}">
           <ha-icon icon="mdi:pencil-outline"></ha-icon>

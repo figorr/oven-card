@@ -18,7 +18,7 @@ Oven Card is a custom card for Home Assistant that provides a clear, visual inte
 - Optional per-mode default temperature/time overrides (`mode_defaults`) to match the oven display's defaults; the visual editor prefills LocalThings modeSpec values and hides non-configurable modes like Autocook
 - Principal cooking modes sorted in the oven display's physical order with Spanish/Catalan/English labels
 - ModeSpec-aware cleaning modes: hides unsupported temperature, shows available time, disables remote Start/Schedule when LocalThings marks the mode non-startable, and sends mode + duration only for startable time-only modes
-- Energy-saving detection uses `ahorro_de_energia` and ignores the legacy `energia` power switch entity; idle no-selection duration shows 0 even if LocalThings leaves operationTime stale after Stop
+- Power/display resolves both read-only `binary_sensor` (status chip) and writable `switch` (extra toggle button), including legacy `energia` and current `encendido`/`power` suffixes; energy-saving detection uses `ahorro_de_energia` and ignores the legacy `energia` power entity; idle no-selection duration shows 0 even if older LocalThings leaves operationTime stale after Stop
 - Timer toggle on the cook-time field to start with the oven's 23:59 maximum ("Indefinido"), with safe restrictions once cooking has started
 - Optional glance mode: header and shared status chips always visible, only running or scheduled cavities shown; while idle only lamp, sound and ambient light controls remain
 - Running cavities highlighted with a tinted background, coloured edge and pulsing status icon

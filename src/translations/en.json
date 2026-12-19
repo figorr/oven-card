@@ -187,5 +187,6 @@
   "finish_at_time": "Finishes at",
   "power_on": "Power on",
   "power_off": "Power off",
-  "entity_power": "Power"
+  "entity_power": "Power",
+  "power": "Power"
 }
