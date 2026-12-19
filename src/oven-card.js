@@ -1052,8 +1052,15 @@ class OvenCard extends HTMLElement {
   }
 
   _updateClock() {
+    const now = new Date();
     const el = this.shadowRoot.querySelector(".clock-time");
-    if (el) el.textContent = this._formatClockTime(new Date());
+    if (el) el.textContent = this._formatClockTime(now);
+    this.shadowRoot.querySelectorAll(".remaining-time[data-finish]").forEach((node) => {
+      const finishMs = Date.parse(node.dataset.finish || "");
+      if (!Number.isFinite(finishMs)) return;
+      const minutes = Math.max(0, Math.ceil((finishMs - now.getTime()) / 60000));
+      node.textContent = this._formatDuration(minutes);
+    });
   }
 
   _formatClockTime(date) {
@@ -1736,9 +1743,20 @@ class OvenCard extends HTMLElement {
         <div class="progress-track"><div class="progress-fill" style="width: ${progress}%"></div></div>
       </div>`);
     }
+    const finishRaw = ents.finish_time ? val("finish_time") : null;
+    let finishDate = null;
+    if (
+      finishRaw &&
+      !["unknown", "unavailable"].includes(String(finishRaw).toLowerCase())
+    ) {
+      const parsed = new Date(finishRaw);
+      if (!Number.isNaN(parsed.getTime())) finishDate = parsed;
+    }
+    const ovenFinishText = finishDate ? this._formatFinishTime(finishRaw) : null;
     if (ents.operation_time) {
       let opLabel = running ? L("remaining") : L("duration");
       let opValue = null;
+      let opRemainingIso = "";
       if (indefinite) {
         opLabel = L("duration");
         opValue = L("indefinite");
@@ -1754,6 +1772,21 @@ class OvenCard extends HTMLElement {
           : typeof draft.cookTime === "number" && draft.cookTime > 0
             ? this._formatDuration(draft.cookTime)
             : L("auto_value");
+      } else if (running) {
+        // LocalThings' operation_time_minutes is the configured cook time,
+        // not a countdown. Its finish_time timestamp is derived from
+        // remainingTime, so calculate the remaining duration from it.
+        opLabel = L("remaining");
+        if (finishDate) {
+          const remainingMinutes = Math.max(
+            0,
+            Math.ceil((finishDate.getTime() - Date.now()) / 60000)
+          );
+          opValue = this._formatDuration(remainingMinutes);
+          opRemainingIso = finishRaw;
+        } else if (opNum !== null) {
+          opValue = this._formatDuration(opNum);
+        }
       } else if (opNum !== null) {
         opValue = this._formatDuration(opNum);
       }
@@ -1761,13 +1794,10 @@ class OvenCard extends HTMLElement {
         facts.push(`<div class="fact">
           <ha-icon icon="mdi:timer-outline"></ha-icon>
           <span class="fact-label">${esc(opLabel)}</span>
-          <span class="fact-value">${esc(opValue)}</span>
+          <span class="fact-value${opRemainingIso ? " remaining-time" : ""}"${opRemainingIso ? ` data-finish="${esc(opRemainingIso)}"` : ""}>${esc(opValue)}</span>
         </div>`);
       }
     }
-    const ovenFinishText = ents.finish_time
-      ? this._formatFinishTime(val("finish_time"))
-      : null;
     if (ovenFinishText && !scheduledByOven && (running || paused)) {
       facts.push(`<div class="fact">
         <ha-icon icon="mdi:clock-outline"></ha-icon>
