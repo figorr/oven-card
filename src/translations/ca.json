@@ -184,5 +184,8 @@
   "start_mode_not_supported": "Aquest mode no es pot iniciar des de la targeta. Inicia'l des del panell del forn.",
   "oven_schedule_time_edit": "Toca per indicar manualment l'hora de fi. LocalThings no exposa aquestes dades del forn.",
   "oven_schedule_start_inferred": "Calculat a partir de l'hora de fi i la durada de cocció.",
-  "finish_at_time": "Finalitza a les"
+  "finish_at_time": "Finalitza a les",
+  "power_on": "Encès",
+  "power_off": "Apagat",
+  "entity_power": "Encesa (Power)"
 }

@@ -79,6 +79,12 @@ export const ENTITY_SPECS = {
     domain: "binary_sensor",
     suffixes: { es: ["divisor"], en: ["divider"] },
   },
+  power: {
+    domain: "switch",
+    // Old LocalThings Spanish power switch used "Energía" (energia);
+    // current releases name it "Encendido" (encendido). English is "Power".
+    suffixes: { es: ["energia", "encendido"], en: ["power"] },
+  },
   lamp: {
     domain: "switch",
     suffixes: { es: ["lampara"], en: ["lamp"] },
@@ -97,7 +103,7 @@ export const ENTITY_SPECS = {
   },
   energy_saving: {
     domain: "switch",
-    suffixes: { es: ["energia", "ahorro_de_energia"], en: ["energy_saving"] },
+    suffixes: { es: ["ahorro_de_energia"], en: ["energy_saving"] },
   },
   ambient_light: {
     domain: "switch",
@@ -214,6 +220,7 @@ export function resolveEntities(hass, cavity) {
 export const SHARED_KEYS = [
   "door",
   "divider",
+  "power",
   "remote_control",
   "child_lock",
   "reservoir_open",

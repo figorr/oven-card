@@ -184,5 +184,8 @@
   "start_mode_not_supported": "Este modo no se puede iniciar desde la tarjeta. Inícialo desde el panel del horno.",
   "oven_schedule_time_edit": "Toca para indicar manualmente la hora de fin. LocalThings no expone estos datos del horno.",
   "oven_schedule_start_inferred": "Calculado a partir de la hora de fin y la duración de cocción.",
-  "finish_at_time": "Finaliza a las"
+  "finish_at_time": "Finaliza a las",
+  "power_on": "Encendido",
+  "power_off": "Apagado",
+  "entity_power": "Encendido (Power)"
 }

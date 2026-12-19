@@ -344,29 +344,39 @@ const STYLE = `
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .fact-value-edit {
-    margin-left: auto;
-    display: inline-flex;
+  .oven-schedule-times {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    min-width: 0;
+  }
+  .oven-schedule-rows {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .oven-schedule-edit-btn {
+    flex: 0 0 auto;
+    display: flex;
     align-items: center;
-    gap: 4px;
-    max-width: 100%;
-    padding: 2px 6px;
+    justify-content: center;
+    min-width: 38px;
+    padding: 4px 9px;
     border: 1px dashed color-mix(in srgb, var(--oc-blue) 45%, transparent);
-    border-radius: 6px;
+    border-radius: 8px;
     background: transparent;
     color: var(--oc-text);
-    font: inherit;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
     cursor: pointer;
   }
-  .fact-value-edit:hover {
+  .oven-schedule-edit-btn:hover {
     border-color: var(--oc-blue);
     color: var(--oc-blue);
     background: color-mix(in srgb, var(--oc-blue) 10%, transparent);
   }
-  .fact-value-edit ha-icon {
-    --mdc-icon-size: 14px;
+  .oven-schedule-edit-btn ha-icon {
+    --mdc-icon-size: 17px;
     color: currentColor;
     flex-shrink: 0;
   }
@@ -816,12 +826,7 @@ const STYLE = `
     font-weight: 600;
     color: var(--oc-muted);
   }
-  .oven-schedule-block {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
+  .oven-schedule-editor { margin-top: 8px; }
   .oven-schedule-buttons {
     display: flex;
     align-items: center;
@@ -1404,6 +1409,11 @@ class OvenCard extends HTMLElement {
       if (dividerRaw === "on") addChip("mdi:view-split-horizontal", L("divider_on"), "ok");
       else if (dividerRaw === "off") addChip("mdi:view-split-horizontal", L("divider_off"), "warn");
     }
+    if (shared.power) {
+      const powerRaw = statusOf("power");
+      if (powerRaw === "on") addChip("mdi:power", L("power_on"), "ok");
+      else if (powerRaw === "off") addChip("mdi:power", L("power_off"), "");
+    }
     if (shared.remote_control) {
       const remoteRaw = statusOf("remote_control");
       if (remoteRaw === "off") {
@@ -1713,6 +1723,11 @@ class OvenCard extends HTMLElement {
       if (indefinite) {
         opLabel = L("duration");
         opValue = L("indefinite");
+      } else if (useDraft && noSelection) {
+        // Ignore a stale operation_time left behind by LocalThings stop:
+        // with no mode selected the duration is reset to 0.
+        opLabel = L("duration");
+        opValue = this._formatDuration(0);
       } else if (useDraft && hasDraftMode) {
         opLabel = L("duration");
         opValue = !draftModeSupportsTime
@@ -1754,18 +1769,22 @@ class OvenCard extends HTMLElement {
       const startTitle = startValue
         ? L("oven_schedule_start_inferred")
         : L("schedule_time_unknown");
-      facts.push(`<div class="fact" title="${esc(startTitle)}">
-        <ha-icon icon="mdi:play-circle-outline"></ha-icon>
-        <span class="fact-label">${esc(L("start_at"))}</span>
-        <span class="fact-value">${esc(startValue || "-")}</span>
-      </div>`);
       const editTitle = L("oven_schedule_time_edit");
       const finishDisplay = finishValue || "-";
-      facts.push(`<div class="fact">
-        <ha-icon icon="mdi:calendar-clock"></ha-icon>
-        <span class="fact-label">${esc(L("finish_at"))}</span>
-        <button type="button" class="fact-value-edit" data-action="edit-oven-schedule" data-draft-key="${esc(draftKey)}" data-cook-minutes="${esc(scheduledCookMinutes !== null ? scheduledCookMinutes : "")}" title="${esc(editTitle)}" aria-label="${esc(`${L("finish_at")}: ${finishDisplay}. ${editTitle}`)}">
-          <span>${esc(finishDisplay)}</span>
+      facts.push(`<div class="oven-schedule-times">
+        <div class="oven-schedule-rows">
+          <div class="fact" title="${esc(startTitle)}">
+            <ha-icon icon="mdi:play-circle-outline"></ha-icon>
+            <span class="fact-label">${esc(L("start_at"))}</span>
+            <span class="fact-value">${esc(startValue || "-")}</span>
+          </div>
+          <div class="fact">
+            <ha-icon icon="mdi:calendar-clock"></ha-icon>
+            <span class="fact-label">${esc(L("finish_at"))}</span>
+            <span class="fact-value">${esc(finishDisplay)}</span>
+          </div>
+        </div>
+        <button type="button" class="oven-schedule-edit-btn" data-action="edit-oven-schedule" data-draft-key="${esc(draftKey)}" data-cook-minutes="${esc(scheduledCookMinutes !== null ? scheduledCookMinutes : "")}" title="${esc(editTitle)}" aria-label="${esc(`${L("finish_at")}: ${finishDisplay}. ${editTitle}`)}">
           <ha-icon icon="mdi:pencil-outline"></ha-icon>
         </button>
       </div>`);
@@ -1856,6 +1875,7 @@ class OvenCard extends HTMLElement {
     const hasControls = hasMode || hasSetpoint || hasCookTime || hasStart || hasStop;
 
     let controlsHTML = "";
+    let ovenScheduleEditorHTML = "";
     if (hasControls) {
       const modeHTML = hasMode
         ? this._buildSelect(ents.oven_mode, "oven_mode", L("mode"), {
@@ -2020,8 +2040,8 @@ class OvenCard extends HTMLElement {
         } else {
           const stopState = hass.states[ents.stop];
           const stopDisabled = !stopState || !(occupied || schedulePending);
-          const stopLabel = schedulePending ? L("cancel") : L("stop");
-          const stopIcon = schedulePending ? "mdi:close" : "mdi:stop";
+          const stopLabel = schedulePending || scheduled ? L("cancel") : L("stop");
+          const stopIcon = schedulePending || scheduled ? "mdi:close" : "mdi:stop";
           const cancelAttrs =
             timerActive || schedulePending
               ? ` data-action="cancel-schedule" data-timer-active="${timerActive ? "true" : "false"}" data-timer="${esc(timerId)}" data-draft-key="${esc(draftKey)}"${helperAttrs}`
@@ -2074,7 +2094,6 @@ class OvenCard extends HTMLElement {
               </div>
             </div>`
           : "";
-      let ovenScheduleRowHTML = "";
       if (scheduledByOven && ovenScheduleUI) {
         const splitTime = (value) => {
           const text = String(value || "");
@@ -2087,7 +2106,7 @@ class OvenCard extends HTMLElement {
         };
         const [finishH, finishM] = splitTime(ovenScheduleUI.finish);
         const label = L("schedule_finish_at");
-        ovenScheduleRowHTML = `<div class="schedule-editor oven-schedule-editor" data-draft-key="${esc(draftKey)}">
+        ovenScheduleEditorHTML = `<div class="schedule-editor oven-schedule-editor" data-draft-key="${esc(draftKey)}">
           <span class="schedule-label">${esc(label)}</span>
           <div class="schedule-time-controls">
             <div class="schedule-time-part">
@@ -2125,7 +2144,6 @@ class OvenCard extends HTMLElement {
         ${actions.length ? `<div class="actions">${actions.join("")}</div>` : ""}
         ${modeHintHTML}
         ${scheduleRowHTML}
-        ${ovenScheduleRowHTML}
         ${startErrorKey ? `<div class="control-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(startErrorKey))}</span></div>` : ""}
         ${scheduleErrorKey ? `<div class="control-error schedule-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(scheduleErrorKey))}</span></div>` : ""}
       </div>`;
@@ -2154,6 +2172,7 @@ class OvenCard extends HTMLElement {
         <div class="facts">${facts.join("")}</div>
       </div>
       ${chips.length ? `<div class="chips">${chips.join("")}</div>` : ""}
+      ${ovenScheduleEditorHTML}
       ${controlsHTML}
     </section>`;
   }

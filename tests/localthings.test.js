@@ -33,6 +33,7 @@ const SPANISH_IDS = [
   "binary_sensor.horno_superior_bloqueo_infantil",
   "binary_sensor.horno_superior_control_inteligente",
   "switch.horno_superior_energia",
+  "switch.horno_superior_ahorro_de_energia",
   "button.horno_superior_iniciar_coccion",
   "button.horno_superior_detener",
   "select.horno_superior_modo_de_coccion",
@@ -45,6 +46,7 @@ const SPANISH_IDS = [
   "binary_sensor.horno_inferior_divisor",
   "binary_sensor.horno_inferior_control_inteligente",
   "switch.horno_inferior_energia",
+  "switch.horno_inferior_ahorro_de_energia",
   "select.horno_inferior_modo_de_coccion",
   "button.horno_inferior_iniciar_coccion",
   "button.horno_inferior_detener",
@@ -71,7 +73,8 @@ test("resolves all Spanish logical entities for the upper cavity", () => {
   assert.equal(resolved.door, "binary_sensor.horno_superior_puerta");
   assert.equal(resolved.child_lock, "binary_sensor.horno_superior_bloqueo_infantil");
   assert.equal(resolved.remote_control, "binary_sensor.horno_superior_control_inteligente");
-  assert.equal(resolved.energy_saving, "switch.horno_superior_energia");
+  assert.equal(resolved.power, "switch.horno_superior_energia");
+  assert.equal(resolved.energy_saving, "switch.horno_superior_ahorro_de_energia");
   assert.equal(resolved.start, "button.horno_superior_iniciar_coccion");
   assert.equal(resolved.stop, "button.horno_superior_detener");
   assert.equal(resolved.oven_mode, "select.horno_superior_modo_de_coccion");
@@ -86,7 +89,8 @@ test("resolves cavity specific entities for the lower cavity", () => {
   const resolved = resolveEntities(hass, { prefix: "horno_inferior" });
   assert.equal(resolved.divider, "binary_sensor.horno_inferior_divisor");
   assert.equal(resolved.remote_control, "binary_sensor.horno_inferior_control_inteligente");
-  assert.equal(resolved.energy_saving, "switch.horno_inferior_energia");
+  assert.equal(resolved.power, "switch.horno_inferior_energia");
+  assert.equal(resolved.energy_saving, "switch.horno_inferior_ahorro_de_energia");
   assert.equal(resolved.oven_mode, "select.horno_inferior_modo_de_coccion");
   assert.equal(resolved.start, "button.horno_inferior_iniciar_coccion");
   assert.equal(resolved.stop, "button.horno_inferior_detener");
@@ -127,6 +131,7 @@ test("resolves English LocalThings entity names", () => {
     "binary_sensor.oven_upper_door",
     "binary_sensor.oven_upper_child_lock",
     "switch.oven_upper_lamp",
+    "switch.oven_upper_power",
     "switch.oven_upper_energy_saving",
     "switch.oven_upper_fast_preheat",
   ];
@@ -149,6 +154,7 @@ test("resolves English LocalThings entity names", () => {
   assert.equal(resolved.door, "binary_sensor.oven_upper_door");
   assert.equal(resolved.child_lock, "binary_sensor.oven_upper_child_lock");
   assert.equal(resolved.lamp, "switch.oven_upper_lamp");
+  assert.equal(resolved.power, "switch.oven_upper_power");
   assert.equal(resolved.energy_saving, "switch.oven_upper_energy_saving");
   assert.equal(resolved.fast_preheat, "switch.oven_upper_fast_preheat");
 });
@@ -172,11 +178,12 @@ test("splits shared oven entities from cavity entities", () => {
   assert.equal(shared.door, "binary_sensor.horno_superior_puerta");
   assert.equal(shared.divider, "binary_sensor.horno_inferior_divisor");
   assert.equal(shared.remote_control, "binary_sensor.horno_superior_control_inteligente");
+  assert.equal(shared.power, "switch.horno_superior_energia");
   assert.equal(shared.child_lock, "binary_sensor.horno_superior_bloqueo_infantil");
   assert.equal(shared.lamp, "switch.horno_superior_lampara");
   assert.equal(shared.fast_preheat, "switch.horno_superior_precalentamiento_rapido");
   assert.equal(shared.sound, "switch.horno_superior_sonido");
-  assert.equal(shared.energy_saving, "switch.horno_superior_energia");
+  assert.equal(shared.energy_saving, "switch.horno_superior_ahorro_de_energia");
   assert.equal(shared.sync_clock, "button.horno_superior_sincronizar_reloj");
 
   for (const key of SHARED_KEYS) {
@@ -273,6 +280,55 @@ test("shared entities can live under any cavity prefix", () => {
   assert.equal(shared.lamp, "switch.horno_inferior_lampara");
   assert.equal(shared.door, null);
   assert.equal(shared.divider, null);
+});
+
+test("Spanish power switch resolves as power and is not mistaken for energy saving", () => {
+  const powerOnly = hassFrom(
+    [
+      "sensor.horno_superior_estado_de_la_maquina",
+      "sensor.horno_superior_estado_de_la_cavidad",
+      "switch.horno_superior_energia",
+    ],
+    "es"
+  );
+  const powerResolved = resolveEntities(powerOnly, { prefix: "horno_superior" });
+  assert.equal(powerResolved.power, "switch.horno_superior_energia");
+  assert.equal(powerResolved.energy_saving, null);
+  const { shared } = resolveCardEntities(
+    powerOnly,
+    [{ prefix: "horno_superior" }],
+    {}
+  );
+  assert.equal(shared.power, "switch.horno_superior_energia");
+  assert.equal(shared.energy_saving, null);
+
+  const currentSpanish = hassFrom(
+    [
+      "switch.horno_superior_encendido",
+      "switch.horno_superior_ahorro_de_energia",
+    ],
+    "es"
+  );
+  const currentResolved = resolveEntities(currentSpanish, {
+    prefix: "horno_superior",
+  });
+  assert.equal(currentResolved.power, "switch.horno_superior_encendido");
+  assert.equal(
+    currentResolved.energy_saving,
+    "switch.horno_superior_ahorro_de_energia"
+  );
+
+  const withRealEnergySaving = hassFrom(
+    [
+      "switch.horno_superior_energia",
+      "switch.horno_superior_ahorro_de_energia",
+    ],
+    "es"
+  );
+  assert.equal(
+    resolveEntities(withRealEnergySaving, { prefix: "horno_superior" }).energy_saving,
+    "switch.horno_superior_ahorro_de_energia"
+  );
 });
 
 test("cavity naming helpers", () => {
