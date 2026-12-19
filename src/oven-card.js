@@ -1941,7 +1941,7 @@ class OvenCard extends HTMLElement {
             helperMode: useSharedDraft ? sharedDraft.mode : "",
             helperTemperature: useSharedDraft ? sharedDraft.temperature : "",
             helperTime: useSharedDraft ? sharedDraft.time : "",
-            disabled: controlsLocked,
+            disabled: controlsLocked || occupied,
           })
         : "";
       const steppers = [];
@@ -3638,6 +3638,7 @@ class OvenCard extends HTMLElement {
     }
 
     if (el.classList && el.classList.contains("mode-select")) {
+      if (el.disabled) return;
       const entityId = el.dataset.entity;
       const value = el.value;
       if (!entityId || value === "") return;
