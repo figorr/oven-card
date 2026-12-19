@@ -1,3 +1,10 @@
+## [1.8.2](https://github.com/figorr/oven-card/compare/v1.8.1...v1.8.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* disable cooking mode selector while cooking or scheduled ([05611de](https://github.com/figorr/oven-card/commit/05611de26c697155e563d7553198812b274feca3))
+
 ## [1.8.1](https://github.com/figorr/oven-card/compare/v1.8.0...v1.8.1) (2026-12-19)
 
 
