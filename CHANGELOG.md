@@ -1,3 +1,10 @@
+# [1.8.0](https://github.com/figorr/oven-card/compare/v1.7.0...v1.8.0) (2026-12-19)
+
+
+### Features
+
+* support read-only and writable power entities and refine schedule layout ([ba6c4f8](https://github.com/figorr/oven-card/commit/ba6c4f8f525802690b73539ef1452059234e1372))
+
 # [1.7.0](https://github.com/figorr/oven-card/compare/v1.6.0...v1.7.0) (2026-12-19)
 
 
