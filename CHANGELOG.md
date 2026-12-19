@@ -1,3 +1,10 @@
+# [1.7.0](https://github.com/figorr/oven-card/compare/v1.6.0...v1.7.0) (2026-12-19)
+
+
+### Features
+
+* add read-only power status and refine scheduled cook cancellation ([82a365e](https://github.com/figorr/oven-card/commit/82a365e75b0d9eec7431d7c038c3b8d38b393ab6))
+
 # [1.6.0](https://github.com/figorr/oven-card/compare/v1.5.0...v1.6.0) (2026-12-18)
 
 
