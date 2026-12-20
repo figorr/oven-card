@@ -1,3 +1,10 @@
+# [1.9.0](https://github.com/figorr/oven-card/compare/v1.8.2...v1.9.0) (2026-12-20)
+
+
+### Features
+
+* add confirm/cancel editing for temperature and cook time while cooking ([fcc4053](https://github.com/figorr/oven-card/commit/fcc40537b322965c794eea239013f8c27e745602))
+
 ## [1.8.2](https://github.com/figorr/oven-card/compare/v1.8.1...v1.8.2) (2026-12-19)
 
 
