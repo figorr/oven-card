@@ -188,5 +188,6 @@
   "power_on": "Encès",
   "power_off": "Apagat",
   "entity_power": "Encesa (Power)",
-  "power": "Encesa"
+  "power": "Encesa",
+  "edit": "Edita"
 }

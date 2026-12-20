@@ -188,5 +188,6 @@
   "power_on": "Power on",
   "power_off": "Power off",
   "entity_power": "Power",
-  "power": "Power"
+  "power": "Power",
+  "edit": "Edit"
 }

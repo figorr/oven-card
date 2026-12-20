@@ -488,6 +488,12 @@ const STYLE = `
     margin-bottom: 4px;
   }
   .control-head .control-label { margin-bottom: 0; }
+  .control-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+  }
   .timer-toggle {
     display: inline-flex;
     align-items: center;
@@ -532,6 +538,30 @@ const STYLE = `
   }
   .timer-toggle:not(:disabled):active { transform: scale(0.96); }
   .timer-toggle:disabled { cursor: default; opacity: 0.55; }
+  .timer-toggle.edit-toggle {
+    color: var(--oc-blue);
+    background: color-mix(in srgb, var(--oc-blue) 12%, transparent);
+    border-color: color-mix(in srgb, var(--oc-blue) 28%, transparent);
+  }
+  .timer-toggle.edit-toggle:not(:disabled):hover {
+    background: color-mix(in srgb, var(--oc-blue) 22%, transparent);
+  }
+  .active-edit-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 5px;
+  }
+  .active-edit-actions .reset-btn {
+    flex: 1;
+    margin-top: 0;
+    padding: 5px 6px;
+    font-size: 11px;
+    text-align: center;
+  }
+  .active-edit-actions .active-edit-confirm {
+    border-color: color-mix(in srgb, var(--oc-blue) 35%, transparent);
+    color: var(--oc-blue);
+  }
   .mode-select {
     width: 100%;
     padding: 9px 10px;
@@ -981,6 +1011,8 @@ class OvenCard extends HTMLElement {
     this._scheduleUI = new Map();
     this._ovenScheduleTimes = new Map();
     this._ovenScheduleUI = new Map();
+    this._editTempUI = new Map();
+    this._editTimeUI = new Map();
     this._sharedActiveClearing = new Set();
     this._deviceIdCache = new Map();
     this._startingKeys = new Set();
@@ -1654,6 +1686,14 @@ class OvenCard extends HTMLElement {
       const ui = this._ovenScheduleUI.get(draftKey);
       ovenScheduleUI = ui && ui.open ? ui : null;
     }
+    if (!active) {
+      this._editTempUI.delete(draftKey);
+      this._editTimeUI.delete(draftKey);
+    }
+    const editTempUI = active ? this._editTempUI.get(draftKey) || null : null;
+    const editTimeUI = active ? this._editTimeUI.get(draftKey) || null : null;
+    const tempEditing = !!(editTempUI && editTempUI.open);
+    const timeEditing = !!(editTimeUI && editTimeUI.open);
     const controlsLocked = timerActive || schedulePending;
     const canSchedule =
       useSharedDraft &&
@@ -1948,8 +1988,30 @@ class OvenCard extends HTMLElement {
       if (showSetpoint) {
         const helperEntity = useSharedDraft ? sharedDraft.temperature : "";
         let spOptions;
+        let tempEditActions = "";
         if (!useDraft) {
-          spOptions = {};
+          if (active) {
+            const tempEditPill = tempEditing
+              ? ""
+              : `<button type="button" class="timer-toggle edit-toggle" data-action="edit-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}" title="${esc(L("edit"))}" aria-label="${esc(`${L("setpoint")} ${L("edit")}`)}"><ha-icon icon="mdi:thermometer"></ha-icon><span class="timer-toggle-label">${esc(L("edit"))}</span></button>`;
+            spOptions = {
+              locked: controlsLocked || !tempEditing,
+              activeEditKey: tempEditing ? draftKey : "",
+              headerAction: tempEditPill,
+            };
+            if (tempEditing) {
+              spOptions.displayValue =
+                editTempUI.value !== null && editTempUI.value !== undefined
+                  ? editTempUI.value
+                  : "";
+              tempEditActions = `<div class="active-edit-actions">
+                <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}">${esc(L("schedule_confirm"))}</button>
+                <button type="button" class="reset-btn" data-action="cancel-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}">${esc(L("cancel"))}</button>
+              </div>`;
+            }
+          } else {
+            spOptions = {};
+          }
         } else {
           const spValue = noSelection
             ? 0
@@ -1971,12 +2033,14 @@ class OvenCard extends HTMLElement {
             L("setpoint"),
             setpointUnit,
             spOptions
-          )
+          ) + tempEditActions
         );
       }
       if (showCookTime) {
         const helperEntity = useSharedDraft ? sharedDraft.time : "";
-        const timerDisabled = controlsLocked || (useDraft ? noSelection : scheduled || !indefinite);
+        const timerDisabled =
+          controlsLocked ||
+          (useDraft ? noSelection : scheduled || !indefinite || (active && timeEditing));
         const timerClass = noSelection
           ? "is-disabled"
           : indefinite
@@ -2008,7 +2072,18 @@ class OvenCard extends HTMLElement {
         </button>`;
         let timeHours = "";
         let timeMinutes = "";
-        if (indefinite || noSelection) {
+        let timeEditActions = "";
+        if (active && timeEditing) {
+          const pending = editTimeUI.value;
+          if (pending !== null && pending !== undefined && Number.isFinite(Number(pending))) {
+            const clamped = Math.max(
+              0,
+              Math.min(INDEFINITE_MINUTES, Math.round(Number(pending)))
+            );
+            timeHours = String(Math.floor(clamped / 60));
+            timeMinutes = String(clamped % 60);
+          }
+        } else if (indefinite || noSelection) {
           timeHours = "0";
           timeMinutes = "0";
         } else {
@@ -2027,16 +2102,33 @@ class OvenCard extends HTMLElement {
             timeMinutes = String(clamped % 60);
           }
         }
+        let timeHeaderAction = timerAction;
+        if (active) {
+          const timeEditPill = timeEditing
+            ? ""
+            : `<button type="button" class="timer-toggle edit-toggle" data-action="edit-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}" title="${esc(L("edit"))}" aria-label="${esc(`${L("cook_time")} ${L("edit")}`)}"><ha-icon icon="mdi:timer-outline"></ha-icon><span class="timer-toggle-label">${esc(L("edit"))}</span></button>`;
+          timeHeaderAction = `<div class="control-head-actions">${timeEditPill}${timerAction}</div>`;
+          if (timeEditing) {
+            timeEditActions = `<div class="active-edit-actions">
+              <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}">${esc(L("schedule_confirm"))}</button>
+              <button type="button" class="reset-btn" data-action="cancel-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}">${esc(L("cancel"))}</button>
+            </div>`;
+          }
+        }
         const timeOptions = {
-          locked: controlsLocked || indefinite || noSelection,
+          locked: active
+            ? controlsLocked || !timeEditing
+            : controlsLocked || indefinite || noSelection,
+          activeEditKey: active && timeEditing ? draftKey : "",
           draftKey: useDraft ? draftKey : null,
           helperEntity,
           hoursValue: timeHours,
           minutesValue: timeMinutes,
-          headerAction: timerAction,
+          headerAction: timeHeaderAction,
         };
         steppers.push(
-          this._timeStepperHTML(ents.cook_time, L("cook_time"), timeOptions)
+          this._timeStepperHTML(ents.cook_time, L("cook_time"), timeOptions) +
+            timeEditActions
         );
       }
       const actions = [];
@@ -2315,6 +2407,9 @@ class OvenCard extends HTMLElement {
     const draftAttrs = options.draftKey
       ? ` data-draft="true" data-draft-key="${esc(options.draftKey)}"${helperAttr}`
       : "";
+    const activeEditAttr = options.activeEditKey
+      ? ` data-active-edit="${esc(options.activeEditKey)}"`
+      : "";
 
     const headerAction = options.headerAction || "";
     return `<div class="field">
@@ -2323,14 +2418,14 @@ class OvenCard extends HTMLElement {
         ${headerAction}
       </div>
       <div class="stepper-box">
-        <button type="button" class="step-btn" data-action="step" data-entity="${esc(entityId)}" data-key="${key}" data-dir="-1"${draftAttrs} aria-label="${esc(labelText)} −"${disabled ? " disabled" : ""}>
+        <button type="button" class="step-btn" data-action="step" data-entity="${esc(entityId)}" data-key="${key}" data-dir="-1"${draftAttrs}${activeEditAttr} aria-label="${esc(labelText)} -"${disabled ? " disabled" : ""}>
           <ha-icon icon="mdi:minus"></ha-icon>
         </button>
         <div class="stepper-value">
-          <input class="stepper-input" type="number" inputmode="decimal" data-number-entity="${esc(entityId)}" data-key="${key}"${draftAttrs} value="${inputValue}" placeholder="${esc(placeholder)}" step="${step}"${minAttr}${maxAttr}${disabled ? " disabled" : ""} aria-label="${esc(labelText)}">
+          <input class="stepper-input" type="number" inputmode="decimal" data-number-entity="${esc(entityId)}" data-key="${key}"${draftAttrs}${activeEditAttr} value="${inputValue}" placeholder="${esc(placeholder)}" step="${step}"${minAttr}${maxAttr}${disabled ? " disabled" : ""} aria-label="${esc(labelText)}">
           <span class="stepper-unit">${esc(unit)}</span>
         </div>
-        <button type="button" class="step-btn" data-action="step" data-entity="${esc(entityId)}" data-key="${key}" data-dir="1"${draftAttrs} aria-label="${esc(labelText)} +"${disabled ? " disabled" : ""}>
+        <button type="button" class="step-btn" data-action="step" data-entity="${esc(entityId)}" data-key="${key}" data-dir="1"${draftAttrs}${activeEditAttr} aria-label="${esc(labelText)} +"${disabled ? " disabled" : ""}>
           <ha-icon icon="mdi:plus"></ha-icon>
         </button>
       </div>
@@ -2350,6 +2445,9 @@ class OvenCard extends HTMLElement {
     const draftAttrs = options.draftKey
       ? ` data-draft="true" data-draft-key="${esc(options.draftKey)}"${helperAttr}`
       : "";
+    const activeEditAttr = options.activeEditKey
+      ? ` data-active-edit="${esc(options.activeEditKey)}"`
+      : "";
     const hoursValue =
       options.hoursValue !== undefined && options.hoursValue !== null
         ? String(options.hoursValue)
@@ -2368,22 +2466,22 @@ class OvenCard extends HTMLElement {
       </div>
       <div class="time-split">
         <div class="time-part">
-          <button type="button" class="time-step-btn" data-action="step-time" data-entity="${esc(entityId)}" data-part="hours" data-dir="-1" aria-label="${esc(labelText)} ${esc(hoursLabel)} −"${disabled ? " disabled" : ""}>
+          <button type="button" class="time-step-btn" data-action="step-time" data-entity="${esc(entityId)}" data-part="hours" data-dir="-1"${activeEditAttr} aria-label="${esc(labelText)} ${esc(hoursLabel)} -"${disabled ? " disabled" : ""}>
             <ha-icon icon="mdi:minus"></ha-icon>
           </button>
-          <input class="time-input" type="number" inputmode="numeric" min="0" max="23" step="1" data-time-part="hours" data-number-entity="${esc(entityId)}" data-key="cook_time"${draftAttrs} value="${esc(hoursValue)}" placeholder="—"${disabled ? " disabled" : ""} aria-label="${esc(labelText)} (${esc(hoursLabel)})">
+          <input class="time-input" type="number" inputmode="numeric" min="0" max="23" step="1" data-time-part="hours" data-number-entity="${esc(entityId)}" data-key="cook_time"${draftAttrs}${activeEditAttr} value="${esc(hoursValue)}" placeholder="—"${disabled ? " disabled" : ""} aria-label="${esc(labelText)} (${esc(hoursLabel)})">
           <span class="time-unit">${esc(hoursLabel)}</span>
-          <button type="button" class="time-step-btn" data-action="step-time" data-entity="${esc(entityId)}" data-part="hours" data-dir="1" aria-label="${esc(labelText)} ${esc(hoursLabel)} +"${disabled ? " disabled" : ""}>
+          <button type="button" class="time-step-btn" data-action="step-time" data-entity="${esc(entityId)}" data-part="hours" data-dir="1"${activeEditAttr} aria-label="${esc(labelText)} ${esc(hoursLabel)} +"${disabled ? " disabled" : ""}>
             <ha-icon icon="mdi:plus"></ha-icon>
           </button>
         </div>
         <div class="time-part">
-          <button type="button" class="time-step-btn" data-action="step-time" data-entity="${esc(entityId)}" data-part="minutes" data-dir="-1" aria-label="${esc(labelText)} ${esc(minutesLabel)} −"${disabled ? " disabled" : ""}>
+          <button type="button" class="time-step-btn" data-action="step-time" data-entity="${esc(entityId)}" data-part="minutes" data-dir="-1"${activeEditAttr} aria-label="${esc(labelText)} ${esc(minutesLabel)} -"${disabled ? " disabled" : ""}>
             <ha-icon icon="mdi:minus"></ha-icon>
           </button>
-          <input class="time-input" type="number" inputmode="numeric" min="0" max="59" step="${esc(timeStep)}" data-time-part="minutes" data-number-entity="${esc(entityId)}" data-key="cook_time"${draftAttrs} value="${esc(minutesValue)}" placeholder="—"${disabled ? " disabled" : ""} aria-label="${esc(labelText)} (${esc(minutesLabel)})">
+          <input class="time-input" type="number" inputmode="numeric" min="0" max="59" step="${esc(timeStep)}" data-time-part="minutes" data-number-entity="${esc(entityId)}" data-key="cook_time"${draftAttrs}${activeEditAttr} value="${esc(minutesValue)}" placeholder="—"${disabled ? " disabled" : ""} aria-label="${esc(labelText)} (${esc(minutesLabel)})">
           <span class="time-unit">${esc(minutesLabel)}</span>
-          <button type="button" class="time-step-btn" data-action="step-time" data-entity="${esc(entityId)}" data-part="minutes" data-dir="1" aria-label="${esc(labelText)} ${esc(minutesLabel)} +"${disabled ? " disabled" : ""}>
+          <button type="button" class="time-step-btn" data-action="step-time" data-entity="${esc(entityId)}" data-part="minutes" data-dir="1"${activeEditAttr} aria-label="${esc(labelText)} ${esc(minutesLabel)} +"${disabled ? " disabled" : ""}>
             <ha-icon icon="mdi:plus"></ha-icon>
           </button>
         </div>
@@ -3460,12 +3558,177 @@ class OvenCard extends HTMLElement {
     }).catch(() => {});
   }
 
+  _openActiveTempEdit(button) {
+    if (!this._hass || !button) return;
+    const draftKey = button.dataset.draftKey || "";
+    const entityId = button.dataset.entity || "";
+    if (!draftKey || !entityId) return;
+    const stateObj = this._hass.states[entityId] || null;
+    const attrs = (stateObj && stateObj.attributes) || {};
+    let value = this._parseNumeric(stateObj ? stateObj.state : null);
+    if (value === null) value = this._fallbackValue("oven_setpoint", attrs);
+    this._editTempUI.set(draftKey, { open: true, value });
+    this._startError = null;
+    this._lastSignature = null;
+    this._render();
+  }
+
+  _cancelActiveTempEdit(button) {
+    if (!button) return;
+    const draftKey = button.dataset.draftKey || "";
+    if (draftKey) this._editTempUI.delete(draftKey);
+    this._lastSignature = null;
+    this._render();
+  }
+
+  _stepActiveTempEdit(draftKey, entityId, dir) {
+    if (!this._hass || !draftKey || !entityId) return;
+    const ui = this._editTempUI.get(draftKey);
+    if (!ui || !ui.open) return;
+    const stateObj = this._hass.states[entityId] || null;
+    const attrs = (stateObj && stateObj.attributes) || {};
+    const step = this._defaultStep("oven_setpoint", attrs);
+    let current =
+      ui.value !== null && ui.value !== undefined ? Number(ui.value) : null;
+    if (current === null || !Number.isFinite(current)) {
+      current = this._parseNumeric(stateObj ? stateObj.state : null);
+    }
+    if (current === null || !Number.isFinite(current)) {
+      current = this._fallbackValue("oven_setpoint", attrs);
+    }
+    ui.value = this._clampAndAlign(
+      current + Number(dir) * step,
+      attrs,
+      "oven_setpoint",
+      step
+    );
+    this._editTempUI.set(draftKey, ui);
+    this._lastSignature = null;
+    this._render();
+  }
+
+  _confirmActiveTempEdit(button) {
+    if (!this._hass || !button) return Promise.resolve();
+    const draftKey = button.dataset.draftKey || "";
+    const entityId = button.dataset.entity || "";
+    const ui = draftKey ? this._editTempUI.get(draftKey) : null;
+    if (draftKey) this._editTempUI.delete(draftKey);
+    this._lastSignature = null;
+    if (!ui || !entityId) {
+      this._render();
+      return Promise.resolve();
+    }
+    const stateObj = this._hass.states[entityId] || null;
+    const attrs = (stateObj && stateObj.attributes) || {};
+    const step = this._defaultStep("oven_setpoint", attrs);
+    let value =
+      ui.value !== null && ui.value !== undefined ? Number(ui.value) : null;
+    if (value === null || !Number.isFinite(value)) {
+      this._render();
+      return Promise.resolve();
+    }
+    value = this._clampAndAlign(value, attrs, "oven_setpoint", step);
+    const current = this._parseNumeric(stateObj ? stateObj.state : null);
+    this._startError = null;
+    this._render();
+    if (current !== null && current === value) return Promise.resolve();
+    return this._callService("number", "set_value", {
+      entity_id: entityId,
+      value,
+    }).catch(() => {});
+  }
+
+  _openActiveTimeEdit(button) {
+    if (!this._hass || !button) return;
+    const draftKey = button.dataset.draftKey || "";
+    const entityId = button.dataset.entity || "";
+    if (!draftKey || !entityId) return;
+    const stateObj = this._hass.states[entityId] || null;
+    const current = this._parseNumeric(stateObj ? stateObj.state : null);
+    const value =
+      current !== null && current > 0 && current < INDEFINITE_MINUTES
+        ? current
+        : null;
+    this._editTimeUI.set(draftKey, { open: true, value });
+    this._startError = null;
+    this._lastSignature = null;
+    this._render();
+  }
+
+  _cancelActiveTimeEdit(button) {
+    if (!button) return;
+    const draftKey = button.dataset.draftKey || "";
+    if (draftKey) this._editTimeUI.delete(draftKey);
+    this._lastSignature = null;
+    this._render();
+  }
+
+  _stepActiveTimeEdit(draftKey, entityId, part, dir) {
+    if (!this._hass || !draftKey || !entityId) return;
+    const ui = this._editTimeUI.get(draftKey);
+    if (!ui || !ui.open) return;
+    const stateObj = this._hass.states[entityId] || null;
+    const attrs = (stateObj && stateObj.attributes) || {};
+    const step = this._defaultStep("cook_time", attrs);
+    let current =
+      ui.value !== null && ui.value !== undefined ? Number(ui.value) : 0;
+    if (!Number.isFinite(current) || current < 0) current = 0;
+    let total = current + (part === "hours" ? Number(dir) * 60 : Number(dir) * step);
+    if (total < 0) total = 0;
+    total = this._clampAndAlign(total, attrs, "cook_time", step);
+    if (total > INDEFINITE_MINUTES) total = INDEFINITE_MINUTES;
+    ui.value = total;
+    this._editTimeUI.set(draftKey, ui);
+    this._lastSignature = null;
+    this._render();
+  }
+
+  _confirmActiveTimeEdit(button) {
+    if (!this._hass || !button) return Promise.resolve();
+    const draftKey = button.dataset.draftKey || "";
+    const entityId = button.dataset.entity || "";
+    const ui = draftKey ? this._editTimeUI.get(draftKey) : null;
+    if (draftKey) this._editTimeUI.delete(draftKey);
+    this._lastSignature = null;
+    if (!ui || !entityId) {
+      this._render();
+      return Promise.resolve();
+    }
+    const stateObj = this._hass.states[entityId] || null;
+    const attrs = (stateObj && stateObj.attributes) || {};
+    const step = this._defaultStep("cook_time", attrs);
+    let value =
+      ui.value !== null && ui.value !== undefined ? Number(ui.value) : null;
+    if (value === null || !Number.isFinite(value) || value <= 0) {
+      this._render();
+      return Promise.resolve();
+    }
+    value = this._clampAndAlign(value, attrs, "cook_time", step);
+    if (value > INDEFINITE_MINUTES) value = INDEFINITE_MINUTES;
+    if (value <= 0) {
+      this._render();
+      return Promise.resolve();
+    }
+    const current = this._parseNumeric(stateObj ? stateObj.state : null);
+    this._startError = null;
+    this._render();
+    if (current !== null && current === value) return Promise.resolve();
+    return this._callService("number", "set_value", {
+      entity_id: entityId,
+      value,
+    }).catch(() => {});
+  }
+
   _stepTimePart(button) {
     if (!this._hass || !button) return;
     const entityId = button.dataset.entity || "";
     const part = button.dataset.part;
     const dir = Number(button.dataset.dir) || 0;
     if (!entityId || !["hours", "minutes"].includes(part) || !dir) return;
+    if (button.dataset.activeEdit) {
+      this._stepActiveTimeEdit(button.dataset.activeEdit, entityId, part, dir);
+      return;
+    }
     const split = typeof button.closest === "function" ? button.closest(".time-split") : null;
     if (!split) return;
     const hoursEl = split.querySelector('input.time-input[data-time-part="hours"]');
@@ -3515,7 +3778,13 @@ class OvenCard extends HTMLElement {
       e.stopPropagation();
       const action = actionEl.dataset.action;
       if (action === "step") {
-        if (actionEl.dataset.draft === "true") {
+        if (actionEl.dataset.activeEdit) {
+          this._stepActiveTempEdit(
+            actionEl.dataset.activeEdit,
+            actionEl.dataset.entity,
+            actionEl.dataset.dir
+          );
+        } else if (actionEl.dataset.draft === "true") {
           if (actionEl.dataset.helperEntity) {
             this._stepSharedNumber(
               actionEl.dataset.draftKey,
@@ -3541,6 +3810,18 @@ class OvenCard extends HTMLElement {
         }
       } else if (action === "toggle") {
         this._toggle(actionEl.dataset.entity);
+      } else if (action === "edit-active-temp") {
+        this._openActiveTempEdit(actionEl);
+      } else if (action === "confirm-active-temp") {
+        this._confirmActiveTempEdit(actionEl);
+      } else if (action === "cancel-active-temp") {
+        this._cancelActiveTempEdit(actionEl);
+      } else if (action === "edit-active-time") {
+        this._openActiveTimeEdit(actionEl);
+      } else if (action === "confirm-active-time") {
+        this._confirmActiveTimeEdit(actionEl);
+      } else if (action === "cancel-active-time") {
+        this._cancelActiveTimeEdit(actionEl);
       } else if (action === "edit-oven-schedule") {
         this._openOvenScheduleEditor(actionEl);
       } else if (action === "oven-schedule-step") {
@@ -3675,6 +3956,23 @@ class OvenCard extends HTMLElement {
       const minutesEl = split.querySelector('input.time-input[data-time-part="minutes"]');
       const hours = this._parseTimePart(hoursEl, 23);
       const mins = this._parseTimePart(minutesEl, 59);
+      if (el.dataset.activeEdit) {
+        const ui = this._editTimeUI.get(el.dataset.activeEdit);
+        if (!ui) return;
+        const stateObj = this._hass && this._hass.states[entityId];
+        const attrs = (stateObj && stateObj.attributes) || {};
+        const step = this._defaultStep("cook_time", attrs);
+        let total = hours * 60 + mins;
+        if (total > 0) {
+          total = this._clampAndAlign(total, attrs, "cook_time", step);
+          if (total > INDEFINITE_MINUTES) total = INDEFINITE_MINUTES;
+        }
+        ui.value = total > 0 ? total : null;
+        this._editTimeUI.set(el.dataset.activeEdit, ui);
+        this._lastSignature = null;
+        this._render();
+        return;
+      }
       this._commitTimeTotal(split, entityId, hours * 60 + mins, hoursEl, minutesEl);
       return;
     }
@@ -3684,6 +3982,23 @@ class OvenCard extends HTMLElement {
       const key = el.dataset.key;
       if (!entityId) return;
       this._startError = null;
+      if (el.dataset.activeEdit) {
+        const ui = this._editTempUI.get(el.dataset.activeEdit);
+        if (!ui) return;
+        const raw = el.value;
+        if (raw === "" || !Number.isFinite(Number(raw))) {
+          ui.value = null;
+        } else {
+          const stateObj = this._hass && this._hass.states[entityId];
+          const attrs = (stateObj && stateObj.attributes) || {};
+          const step = this._defaultStep(key, attrs);
+          ui.value = this._clampAndAlign(Number(raw), attrs, key, step);
+        }
+        this._editTempUI.set(el.dataset.activeEdit, ui);
+        this._lastSignature = null;
+        this._render();
+        return;
+      }
       if (el.dataset.draft === "true") {
         const helperEntity = el.dataset.helperEntity || "";
         if (helperEntity) {

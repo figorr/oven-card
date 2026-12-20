@@ -188,5 +188,6 @@
   "power_on": "Encendido",
   "power_off": "Apagado",
   "entity_power": "Encendido (Power)",
-  "power": "Encendido"
+  "power": "Encendido",
+  "edit": "Editar"
 }
