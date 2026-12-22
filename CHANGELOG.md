@@ -1,3 +1,10 @@
+# [1.10.0](https://github.com/figorr/oven-card/compare/v1.9.0...v1.10.0) (2026-12-22)
+
+
+### Features
+
+* add press-and-hold repeat for stepper buttons ([8beaba3](https://github.com/figorr/oven-card/commit/8beaba3b326090a9d6d124b1235dc6c579aeec55))
+
 # [1.9.0](https://github.com/figorr/oven-card/compare/v1.8.2...v1.9.0) (2026-12-20)
 
 
