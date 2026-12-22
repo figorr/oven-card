@@ -612,6 +612,9 @@ const STYLE = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
     width: 18px;
     height: 32px;
     padding: 0;
@@ -677,6 +680,9 @@ const STYLE = `
     justify-content: center;
     width: 34px;
     height: 38px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
     border: none;
     background: transparent;
     color: var(--oc-accent);
@@ -956,6 +962,8 @@ const PROGRESS_RADIUS = 52;
 const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RADIUS;
 const NONE_OPTION = "__none__";
 const INDEFINITE_MINUTES = 1439;
+const HOLD_REPEAT_DELAY_MS = 450;
+const HOLD_REPEAT_INTERVAL_MS = 120;
 
 const EXTRA_TOGGLES = [
   { key: "lamp", icon: "mdi:lightbulb", activeIcon: "mdi:lightbulb-on" },
@@ -1017,11 +1025,16 @@ class OvenCard extends HTMLElement {
     this._deviceIdCache = new Map();
     this._startingKeys = new Set();
     this._startError = null;
+    this._repeatState = null;
+    this._repeatPointerActive = false;
+    this._repeatClickResetTimer = null;
+    this._repeatEndHandler = () => this._handleRepeatPointerEnd();
 
     this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
     this.shadowRoot.addEventListener("change", (e) => this._onChange(e));
     this.shadowRoot.addEventListener("input", (e) => this._onInput(e));
     this.shadowRoot.addEventListener("keydown", (e) => this._onKeydown(e));
+    this.shadowRoot.addEventListener("pointerdown", (e) => this._onPointerDown(e));
   }
 
   static async getConfigElement() {
@@ -1076,6 +1089,10 @@ class OvenCard extends HTMLElement {
       clearInterval(this._clockTimer);
       this._clockTimer = null;
     }
+    this._clearRepeat();
+    this._repeatPointerActive = false;
+    clearTimeout(this._repeatClickResetTimer);
+    this._repeatClickResetTimer = null;
   }
 
   _startClock() {
@@ -3767,6 +3784,126 @@ class OvenCard extends HTMLElement {
     }).catch(() => {});
   }
 
+  _clearRepeat() {
+    if (this._repeatState) {
+      clearTimeout(this._repeatState.timeout);
+      clearInterval(this._repeatState.interval);
+      this._repeatState = null;
+    }
+    window.removeEventListener("pointerup", this._repeatEndHandler, true);
+    window.removeEventListener("pointercancel", this._repeatEndHandler, true);
+  }
+
+  _handleRepeatPointerEnd() {
+    this._clearRepeat();
+    if (this._repeatPointerActive) {
+      clearTimeout(this._repeatClickResetTimer);
+      this._repeatClickResetTimer = setTimeout(() => {
+        this._repeatPointerActive = false;
+        this._repeatClickResetTimer = null;
+      }, 0);
+    }
+  }
+
+  _findRepeatButton(dataset) {
+    const fields = [
+      "action",
+      "entity",
+      "key",
+      "part",
+      "dir",
+      "draft",
+      "draftKey",
+      "helperEntity",
+      "activeEdit",
+      "helperMode",
+      "helperTemperature",
+      "helperTime",
+    ];
+    for (const button of this.shadowRoot.querySelectorAll(".step-btn, .time-step-btn")) {
+      if (button.disabled) continue;
+      if (fields.every((field) => (button.dataset[field] || "") === (dataset[field] || ""))) {
+        return button;
+      }
+    }
+    return null;
+  }
+
+  _performRepeatAction(dataset) {
+    const button = this._findRepeatButton(dataset);
+    if (!button) return false;
+    if (dataset.action === "step") {
+      if (dataset.activeEdit) {
+        this._stepActiveTempEdit(
+          dataset.activeEdit,
+          dataset.entity,
+          dataset.dir
+        );
+      } else if (dataset.draft === "true") {
+        if (dataset.helperEntity) {
+          this._stepSharedNumber(
+            dataset.draftKey,
+            dataset.entity,
+            dataset.helperEntity,
+            dataset.key,
+            dataset.dir
+          );
+        } else {
+          this._stepDraftNumber(
+            dataset.draftKey,
+            dataset.entity,
+            dataset.key,
+            dataset.dir
+          );
+        }
+      } else {
+        this._stepNumber(dataset.entity, dataset.key, dataset.dir);
+      }
+      return true;
+    }
+    if (dataset.action === "step-time") {
+      this._stepTimePart(button);
+      return true;
+    }
+    return false;
+  }
+
+  _onPointerDown(e) {
+    const target = e.target;
+    if (!target || typeof target.closest !== "function") return;
+    if (typeof e.button === "number" && e.button !== 0) return;
+    const button = target.closest(".step-btn, .time-step-btn");
+    if (!button || button.disabled || !button.dataset) return;
+    const action = button.dataset.action;
+    if (action !== "step" && action !== "step-time") return;
+    if (typeof e.isPrimary === "boolean" && !e.isPrimary) return;
+    this._clearRepeat();
+    clearTimeout(this._repeatClickResetTimer);
+    this._repeatClickResetTimer = null;
+    this._repeatPointerActive = true;
+    const dataset = { ...button.dataset };
+    const state = { dataset, timeout: null, interval: null };
+    this._repeatState = state;
+    window.addEventListener("pointerup", this._repeatEndHandler, true);
+    window.addEventListener("pointercancel", this._repeatEndHandler, true);
+    if (!this._performRepeatAction(dataset)) {
+      this._clearRepeat();
+      this._repeatPointerActive = false;
+      return;
+    }
+    state.timeout = setTimeout(() => {
+      if (this._repeatState !== state) return;
+      state.interval = setInterval(() => {
+        if (this._repeatState !== state) return;
+        if (!this._performRepeatAction(dataset)) {
+          clearTimeout(state.timeout);
+          clearInterval(state.interval);
+          if (this._repeatState === state) this._repeatState = null;
+        }
+      }, HOLD_REPEAT_INTERVAL_MS);
+    }, HOLD_REPEAT_DELAY_MS);
+  }
+
   _onClick(e) {
     const target = e.target;
     if (!target || typeof target.closest !== "function") return;
@@ -3776,6 +3913,14 @@ class OvenCard extends HTMLElement {
       if (actionEl.disabled) return;
       e.preventDefault();
       e.stopPropagation();
+      if (
+        this._repeatPointerActive &&
+        actionEl.classList &&
+        (actionEl.classList.contains("step-btn") ||
+          actionEl.classList.contains("time-step-btn"))
+      ) {
+        return;
+      }
       const action = actionEl.dataset.action;
       if (action === "step") {
         if (actionEl.dataset.activeEdit) {
