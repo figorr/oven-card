@@ -554,13 +554,34 @@ const STYLE = `
   .active-edit-actions .reset-btn {
     flex: 1;
     margin-top: 0;
-    padding: 5px 6px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     font-size: 11px;
+    font-weight: 700;
     text-align: center;
   }
+  .active-edit-actions .reset-btn ha-icon { --mdc-icon-size: 15px; pointer-events: none; }
   .active-edit-actions .active-edit-confirm {
-    border-color: color-mix(in srgb, var(--oc-blue) 35%, transparent);
-    color: var(--oc-blue);
+    border-color: color-mix(in srgb, var(--oc-green) 35%, transparent);
+    background: color-mix(in srgb, var(--oc-green) 10%, transparent);
+    color: var(--oc-green);
+  }
+  .active-edit-actions .active-edit-confirm:hover {
+    background: color-mix(in srgb, var(--oc-green) 18%, transparent);
+    color: var(--oc-green);
+  }
+  .active-edit-actions .active-edit-cancel {
+    border-color: color-mix(in srgb, var(--oc-red) 30%, transparent);
+    background: color-mix(in srgb, var(--oc-red) 8%, transparent);
+    color: var(--oc-red);
+  }
+  .active-edit-actions .active-edit-cancel:hover {
+    background: color-mix(in srgb, var(--oc-red) 16%, transparent);
+    color: var(--oc-red);
   }
   .mode-select {
     width: 100%;
@@ -2022,8 +2043,8 @@ class OvenCard extends HTMLElement {
                   ? editTempUI.value
                   : "";
               tempEditActions = `<div class="active-edit-actions">
-                <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}">${esc(L("schedule_confirm"))}</button>
-                <button type="button" class="reset-btn" data-action="cancel-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}">${esc(L("cancel"))}</button>
+                <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}"><ha-icon icon="mdi:check"></ha-icon><span>${esc(L("schedule_confirm"))}</span></button>
+                <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
               </div>`;
             }
           } else {
@@ -2123,12 +2144,12 @@ class OvenCard extends HTMLElement {
         if (active) {
           const timeEditPill = timeEditing
             ? ""
-            : `<button type="button" class="timer-toggle edit-toggle" data-action="edit-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}" title="${esc(L("edit"))}" aria-label="${esc(`${L("cook_time")} ${L("edit")}`)}"><ha-icon icon="mdi:timer-outline"></ha-icon><span class="timer-toggle-label">${esc(L("edit"))}</span></button>`;
-          timeHeaderAction = `<div class="control-head-actions">${timeEditPill}${timerAction}</div>`;
+            : `<button type="button" class="timer-toggle edit-toggle" data-action="edit-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}" data-finish-entity="${esc(ents.finish_time || "")}" title="${esc(L("edit"))}" aria-label="${esc(`${L("cook_time")} ${L("edit")}`)}"><ha-icon icon="mdi:timer-outline"></ha-icon><span class="timer-toggle-label">${esc(L("edit"))}</span></button>`;
+          timeHeaderAction = `<div class="control-head-actions">${timerAction}${timeEditPill}</div>`;
           if (timeEditing) {
             timeEditActions = `<div class="active-edit-actions">
-              <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}">${esc(L("schedule_confirm"))}</button>
-              <button type="button" class="reset-btn" data-action="cancel-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}">${esc(L("cancel"))}</button>
+              <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}"><ha-icon icon="mdi:check"></ha-icon><span>${esc(L("schedule_confirm"))}</span></button>
+              <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
             </div>`;
           }
         }
@@ -3662,10 +3683,29 @@ class OvenCard extends HTMLElement {
     if (!draftKey || !entityId) return;
     const stateObj = this._hass.states[entityId] || null;
     const current = this._parseNumeric(stateObj ? stateObj.state : null);
-    const value =
-      current !== null && current > 0 && current < INDEFINITE_MINUTES
-        ? current
-        : null;
+    const finishEntity = button.dataset.finishEntity || "";
+    const finishState = finishEntity ? this._hass.states[finishEntity] || null : null;
+    const finishRaw = finishState ? finishState.state : null;
+    let finishDate = null;
+    if (
+      finishRaw &&
+      !["unknown", "unavailable"].includes(String(finishRaw).toLowerCase())
+    ) {
+      const parsed = new Date(finishRaw);
+      if (!Number.isNaN(parsed.getTime())) finishDate = parsed;
+    }
+    let value;
+    if (finishDate) {
+      const remainingMinutes = Math.max(
+        0,
+        Math.ceil((finishDate.getTime() - Date.now()) / 60000)
+      );
+      value = Math.min(INDEFINITE_MINUTES, Math.max(5, remainingMinutes));
+    } else if (current !== null && current > 0 && current < INDEFINITE_MINUTES) {
+      value = current;
+    } else {
+      value = 5;
+    }
     this._editTimeUI.set(draftKey, { open: true, value });
     this._startError = null;
     this._lastSignature = null;
