@@ -2,6 +2,10 @@
 
 A custom [Home Assistant](https://www.home-assistant.io/) Lovelace card to monitor and control Samsung ovens integrated through the [LocalThings](https://github.com/mbillow/localthings) integration (formerly SmartThings). It supports single-cavity ovens and dual-cavity ovens with independent upper and lower cavities.
 
+| Divider fitted — Superior + Inferior | Divider removed — Principal |
+| --- | --- |
+| ![Oven Card showing Superior and Inferior cavities with the divider fitted](docs/images/oven-card-dashboard-dual-cavity.png) | ![Oven Card showing the Principal cavity with the divider removed](docs/images/oven-card-dashboard-single-cavity.png) |
+
 ## Features
 
 - **One or two cavities**: automatic detection from LocalThings entities, or explicitly configured in YAML / visual editor.
@@ -9,7 +13,7 @@ A custom [Home Assistant](https://www.home-assistant.io/) Lovelace card to monit
 - **Per-cavity status**: idle, ready, preheating, cooking, paused, finished and unavailable. Shows alarm code and food probe chips when available.
 - **Running at a glance**: an active cavity gets a tinted background, coloured top edge and pulsing status icon.
 - **Temperature gauge**: current temperature and progress ring, selected target temperature, progress bar, remaining/operation time and estimated finish time. While a cook is running, **Restante** / **Remaining** is calculated from LocalThings' `finish_time` timestamp (derived from `remainingTime`) and refreshed by the card clock timer, rather than from `operation_time_minutes` which reports the configured total cook duration; it falls back to that value if `finish_time` is unavailable. Once cooking has started (preheating, cooking or paused), LocalThings' `finish_time` is also shown as **Finaliza a las** / **Finishes at** just below the remaining/duration fact.
-- **Cooking controls**: cooking mode, temperature, cook time, Start and Stop. While idle, selections are a local draft that is only sent when Start is pressed; choosing a mode fills in the mode's default temperature and time from LocalThings' modeSpec when available, falling back to "Auto" (LocalThings default) otherwise. Settings stay editable while remote control is off, and if LocalThings rejects Start because Smart Control is off the card shows a clear message. Once a cook has started (preheating, cooking or paused) or is scheduled from the oven panel, the cooking-mode selector is disabled until the cook ends or is cancelled. Temperature and cook-time controls are also locked while cooking; each has an **Edit** / **Editar** pill in its header. Pressing it unlocks that field locally so +/- buttons, arrow buttons or typed values only update a pending value without sending any command; pressing and holding the + or - buttons repeats the step after a short delay (about 0.45 s, then every 0.12 s) and still sends no command until Confirm. The **Edit** pills are right-aligned (the time one after the timed/no-timer status pill), and the action buttons are pill-shaped with a green check for **Confirm** and a red cross for **Cancel**. Opening the time editor pre-fills the remaining cook time calculated from `finish_time` (minimum 5 minutes when less than 5 remain; falls back to the configured cook time if `finish_time` is unavailable). **Confirm** sends one `number.set_value` with the final value and locks the field again; **Cancel** discards the pending edits, sends no command and restores the current value. Changing cook time mid-cook writes that final duration to LocalThings (which updates both `operationTime` and `remainingTime`), so the new value becomes the remaining time from that moment, not an addition to the previous remaining time.
+- **Cooking controls**: cooking mode, temperature, cook time, Start and Stop. While idle, selections are a local draft that is only sent when Start is pressed; choosing a mode fills in the mode's default temperature and time from LocalThings' modeSpec when available, falling back to "Auto" (LocalThings default) otherwise. Settings stay editable while remote control is off, and if LocalThings rejects Start because Smart Control is off the card shows a clear message. Once a cook has started (preheating, cooking or paused) or is scheduled from the oven panel, the cooking-mode selector is disabled until the cook ends or is cancelled. Temperature and cook-time controls are also locked while cooking; each has an **Edit** / **Editar** pill in its header. Pressing it unlocks that field locally so +/- buttons, arrow buttons or typed values only update a pending value without sending any command; pressing and holding the + or - buttons repeats the step after a short delay (about 0.45 s, then every 0.12 s) and still sends no command until Confirm. The **Edit** pills are right-aligned (the time one after the timed/no-timer status pill), and the action buttons are blue-tinted pill-shaped controls (matching the Edit pill) placed directly below their own field, with a green check icon for **Confirm** and a red cross icon for **Cancel**. Opening the time editor pre-fills the remaining cook time calculated from `finish_time` (minimum 5 minutes when less than 5 remain; falls back to the configured cook time if `finish_time` is unavailable). While a temperature or time edit is open, the **Stop** button is disabled so the cooking cannot be stopped accidentally before confirming or cancelling. **Confirm** sends one `number.set_value` with the final value and locks the field again; **Cancel** discards the pending edits, sends no command and restores the current value. Changing cook time mid-cook writes that final duration to LocalThings (which updates both `operationTime` and `remainingTime`), so the new value becomes the remaining time from that moment, not an addition to the previous remaining time.
 - **No selection**: "No selection" / "Sin elección" is the default state of every idle cavity in every browser and device: no mode, 0 temperature, 0 cook time and Start disabled. A mode must be chosen explicitly on that device before Start becomes available.
 - **Shared multi-device draft (optional)**: with three Home Assistant helpers per cavity (`input_text` for the mode and two `input_number` helpers for temperature and time), idle selections sync across cards, views, mobile apps and browsers. "No selection" clears those helpers for every device. Without helpers, drafts stay local to each card instance as before.
 - **Scheduled cook detection**: when LocalThings reports `End` in the cavity state (delayed/scheduled cook waiting to start), the card shows the cavity as "Scheduled"/"Programado", displays the programmed mode, temperature and time from LocalThings, keeps Start disabled and enables Stop. Glance mode also shows scheduled cavities. LocalThings currently does not expose the scheduled start/finish times, so the card shows `-` and lets you tap the finish time to enter it manually for display; the start time is inferred from the known cook duration. This does not schedule or control the oven (its own panel timer is in charge).
@@ -18,6 +22,14 @@ A custom [Home Assistant](https://www.home-assistant.io/) Lovelace card to monit
 - **Clock**: Home Assistant time is shown in the top-right corner along with the sync-clock button and its last-pressed time.
 - **Visual editor**: cavity count, name, entity prefix suggestions from detected LocalThings prefixes, optional extra controls toggle, shared entities, per-cavity entity overrides, multi-device sync helpers and visual cooking-mode default temperature/time fields prefilled from LocalThings.
 - **Multi-language UI**: English, Spanish and Catalan, including cooking-mode names (Bake, Convection, Air fry, etc.) translated inside the card. `Upper...` / `Lower...` prefixed tokens use the same concise SmartThings-style label without repeating the cavity (for example `UpperConvection` → "Convección", `UpperTopConvection` → "Máximo calor + Convección", `LowerBottomConvection` / `LowerTopConvection` → "Calor inferior + Convección"). Whole-oven (Principal) modes are sorted to match the oven's physical display: Convencional, Grill grande, Grill eco, Grill con ventilador, Convección, Convección eco, Calor superior + Convección, Calor inferior + Convección, Calor inferior, Asado profesional, Vapor natural, Sous Vide al aire, Mantener caliente, Calentamiento de plato, Descongelación, Limpieza pirolítica and Limpieza por vapor.
+
+## Editing while cooking
+
+While a cook is running, press **Edit** on **Temperature** or **Cook time** to unlock just that field. Changes stay local until **Confirm** sends a single value; **Cancel** restores the current value without sending any command. Opening the time editor pre-fills the remaining cook time from `finish_time`, and **Stop** is disabled while an edit is open.
+
+| Editing temperature | Editing cook time |
+| --- | --- |
+| ![Editing the target temperature while cooking](docs/images/oven-card-edit-temperatura.png) | ![Editing the cook time while cooking](docs/images/oven-card-edit-cooking-time.png) |
 
 ## Installation
 
@@ -35,6 +47,12 @@ A custom [Home Assistant](https://www.home-assistant.io/) Lovelace card to monit
 The editor is bundled inside `oven-card.js`, so no extra resource is required.
 
 ## Configuration
+
+The card can be configured from the Home Assistant visual editor or directly in YAML. The visual editor keeps separate **1 cavity** (Principal) and **2 cavities** (Superior + Inferior) tabs, shared entity overrides, sync helpers and per-mode defaults; the code editor shows the same configuration as YAML.
+
+| Visual editor — two cavities | Code editor (YAML) |
+| --- | --- |
+| ![Visual editor with the two-cavities tab and live card preview](docs/images/oven-card-visual-editor-01.png) | ![Code editor showing the YAML configuration and live card preview](docs/images/oven-card-code-editor-01.png) |
 
 ### Minimal configuration (automatic detection)
 
@@ -90,6 +108,10 @@ Per-cavity keys: `machine_state`, `cycle_active`, `oven_state`, `oven_mode`, `ov
 
 Shared entities are auto-detected from the first cavity prefix that has them (usually the upper/main device). For backward compatibility, shared overrides placed inside a cavity are still honoured until you move them to the top-level `entities` map.
 
+In the visual editor, open **Advanced shared entities** at the top or **Advanced entities** inside a cavity to override or hide individual entities:
+
+<img src="docs/images/oven-card-visual-editor-cavity-entities.png" alt="Visual editor showing advanced per-cavity entity overrides" width="620">
+
 ### Single-cavity mode (divider out)
 
 When the divider is not fitted, LocalThings treats the upper/main prefix (for example `horno_superior`) as the single whole-oven cavity and changes `select.<prefix>_modo_de_coccion` options to the whole-oven modes (`Convection`, `TopHeatPluseConvection`, `Conventional`, `LargeGrill`, `BottomHeatPluseConvection`, etc.). The card supports this mode with three independent cavity slots:
@@ -123,6 +145,10 @@ cavities:
     prefix: horno_inferior
 ```
 
+The **1 cavity** tab edits Principal (which inherits Superior's physical prefix) and previews it even when the divider is fitted:
+
+<img src="docs/images/oven-card-visual-editor-1-cavity.png" alt="Visual editor with the one-cavity tab showing Principal and the live preview" width="620">
+
 The visual editor can leave either the **1 cavity** or **2 cavities** tab selected; the editor preview shows that tab's cavities regardless of the divider, and the dashboard card switches between Principal and Superior/Inferior using the divider entity. `single_cavity` is kept as the editor tab state, as the preview selection, and as the fallback when the divider state is not available. Legacy single-cavity configurations with one entry in `cavities` and its `name`/`draft`/`mode_defaults` on that entry still work; the visual editor migrates them into `main_cavity` when edited. See [Shared multi-device draft](#shared-multi-device-draft-optional) below for the full three-slot helper configuration (Principal, Superior and Inferior) and the three delayed-start automations.
 
 ### Per-mode default temperature/time (optional)
@@ -154,6 +180,8 @@ cavities:
 ```
 
 Each entry can set `temperature`, `time` (in minutes), or both. The mode key is the raw LocalThings mode token stored in the select entity. Custom overrides are used even when the LocalThings `modeSpec` snapshot is unavailable. In the visual editor, open **Cooking mode defaults** / **Valores por defecto modos de cocción** inside each cavity to see each translated mode with numeric temperature and time fields prefilled from LocalThings' `modeSpec` defaults and limited by the entity min/max/step. Modes that do not support temperature/time configuration, such as `Autocook`, are not listed.
+
+<img src="docs/images/oven-card-visual-editor-default-mode-values.png" alt="Visual editor showing per-mode default temperature and time fields" width="620">
 
 ### Shared multi-device draft (optional)
 
@@ -260,6 +288,10 @@ Notes:
 - The time helpers use `step: 1` because the oven's cook time is adjusted minute by minute. Temperature helpers can keep a larger step such as `step: 5`.
 - The same helpers can be configured in the visual editor under **Helpers for multi-device sync** / **Ayudantes para sincronización multidispositivo**: in the **1 cavity** tab for **Principal** (`main_cavity.draft`) and in the **2 cavities** tab for **Superior** and **Inferior** (`cavities[0].draft` / `cavities[1].draft`). Keep the three helper sets independent so each view has its own draft and scheduled start.
 - LocalThings does not yet support delayed oven starts itself. The timer helper keeps the countdown/state in Home Assistant, but a Home Assistant `timer` only emits `timer.finished`; it does not execute actions by itself. A Home Assistant automation (or equivalent backend script/AppDaemon rule) per timer/helper set is therefore required to call `localthings.start_cooking` when the timer finishes: one for **Superior**, one for **Inferior** and one for **horno completo / Principal**. The card does not run in the background, so it cannot start the oven in the middle of the night with no dashboard open.
+
+The same helpers are configured in the visual editor under **Helpers for multi-device sync** / **Ayudantes para sincronización multidispositivo**:
+
+<img src="docs/images/oven-card-visual-editor-helpers.png" alt="Visual editor showing the mode, temperature, time and timer helper pickers" width="620">
 
 #### Delayed start automation (required)
 

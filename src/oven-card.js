@@ -553,36 +553,31 @@ const STYLE = `
   }
   .active-edit-actions .reset-btn {
     flex: 1;
+    min-height: 30px;
     margin-top: 0;
-    padding: 6px 10px;
+    padding: 5px 10px;
+    border: 1px solid color-mix(in srgb, var(--oc-blue) 28%, transparent);
     border-radius: 999px;
+    background: color-mix(in srgb, var(--oc-blue) 12%, transparent);
+    color: var(--oc-blue);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 5px;
+    font-family: inherit;
     font-size: 11px;
     font-weight: 700;
+    line-height: 1;
     text-align: center;
+    cursor: pointer;
+  }
+  .active-edit-actions .reset-btn:hover {
+    background: color-mix(in srgb, var(--oc-blue) 22%, transparent);
+    color: var(--oc-blue);
   }
   .active-edit-actions .reset-btn ha-icon { --mdc-icon-size: 15px; pointer-events: none; }
-  .active-edit-actions .active-edit-confirm {
-    border-color: color-mix(in srgb, var(--oc-green) 35%, transparent);
-    background: color-mix(in srgb, var(--oc-green) 10%, transparent);
-    color: var(--oc-green);
-  }
-  .active-edit-actions .active-edit-confirm:hover {
-    background: color-mix(in srgb, var(--oc-green) 18%, transparent);
-    color: var(--oc-green);
-  }
-  .active-edit-actions .active-edit-cancel {
-    border-color: color-mix(in srgb, var(--oc-red) 30%, transparent);
-    background: color-mix(in srgb, var(--oc-red) 8%, transparent);
-    color: var(--oc-red);
-  }
-  .active-edit-actions .active-edit-cancel:hover {
-    background: color-mix(in srgb, var(--oc-red) 16%, transparent);
-    color: var(--oc-red);
-  }
+  .active-edit-actions .active-edit-confirm ha-icon { color: var(--oc-green); }
+  .active-edit-actions .active-edit-cancel ha-icon { color: var(--oc-red); }
   .mode-select {
     width: 100%;
     padding: 9px 10px;
@@ -2046,6 +2041,7 @@ class OvenCard extends HTMLElement {
                 <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}"><ha-icon icon="mdi:check"></ha-icon><span>${esc(L("schedule_confirm"))}</span></button>
                 <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
               </div>`;
+              spOptions.footerHTML = tempEditActions;
             }
           } else {
             spOptions = {};
@@ -2071,7 +2067,7 @@ class OvenCard extends HTMLElement {
             L("setpoint"),
             setpointUnit,
             spOptions
-          ) + tempEditActions
+          )
         );
       }
       if (showCookTime) {
@@ -2163,10 +2159,10 @@ class OvenCard extends HTMLElement {
           hoursValue: timeHours,
           minutesValue: timeMinutes,
           headerAction: timeHeaderAction,
+          footerHTML: timeEditActions,
         };
         steppers.push(
-          this._timeStepperHTML(ents.cook_time, L("cook_time"), timeOptions) +
-            timeEditActions
+          this._timeStepperHTML(ents.cook_time, L("cook_time"), timeOptions)
         );
       }
       const actions = [];
@@ -2216,7 +2212,9 @@ class OvenCard extends HTMLElement {
           </button>`);
         } else {
           const stopState = hass.states[ents.stop];
-          const stopDisabled = !stopState || !(occupied || schedulePending);
+          const editInProgress = tempEditing || timeEditing;
+          const stopDisabled =
+            !stopState || !(occupied || schedulePending) || editInProgress;
           const stopLabel = schedulePending || scheduled ? L("cancel") : L("stop");
           const stopIcon = schedulePending || scheduled ? "mdi:close" : "mdi:stop";
           const cancelAttrs =
@@ -2450,6 +2448,7 @@ class OvenCard extends HTMLElement {
       : "";
 
     const headerAction = options.headerAction || "";
+    const footerHTML = options.footerHTML || "";
     return `<div class="field">
       <div class="control-head">
         <label class="control-label">${esc(labelText)}</label>
@@ -2467,6 +2466,7 @@ class OvenCard extends HTMLElement {
           <ha-icon icon="mdi:plus"></ha-icon>
         </button>
       </div>
+      ${footerHTML}
     </div>`;
   }
 
@@ -2497,6 +2497,7 @@ class OvenCard extends HTMLElement {
     const hoursLabel = t(this._hass, "hours_short");
     const minutesLabel = t(this._hass, "minutes_short");
     const headerAction = options.headerAction || "";
+    const footerHTML = options.footerHTML || "";
     return `<div class="field">
       <div class="control-head">
         <label class="control-label">${esc(labelText)}</label>
@@ -2524,6 +2525,7 @@ class OvenCard extends HTMLElement {
           </button>
         </div>
       </div>
+      ${footerHTML}
     </div>`;
   }
 
