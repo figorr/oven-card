@@ -551,7 +551,8 @@ const STYLE = `
     gap: 6px;
     margin-top: 5px;
   }
-  .active-edit-actions .reset-btn {
+  .active-edit-actions .reset-btn,
+  .oven-schedule-buttons .reset-btn {
     flex: 1;
     min-height: 30px;
     margin-top: 0;
@@ -571,13 +572,17 @@ const STYLE = `
     text-align: center;
     cursor: pointer;
   }
-  .active-edit-actions .reset-btn:hover {
+  .active-edit-actions .reset-btn:hover,
+  .oven-schedule-buttons .reset-btn:hover {
     background: color-mix(in srgb, var(--oc-blue) 22%, transparent);
     color: var(--oc-blue);
   }
-  .active-edit-actions .reset-btn ha-icon { --mdc-icon-size: 15px; pointer-events: none; }
-  .active-edit-actions .active-edit-confirm ha-icon { color: var(--oc-green); }
-  .active-edit-actions .active-edit-cancel ha-icon { color: var(--oc-red); }
+  .active-edit-actions .reset-btn ha-icon,
+  .oven-schedule-buttons .reset-btn ha-icon { --mdc-icon-size: 15px; pointer-events: none; }
+  .active-edit-actions .active-edit-confirm ha-icon,
+  .oven-schedule-buttons .active-edit-confirm ha-icon { color: var(--oc-green); }
+  .active-edit-actions .active-edit-cancel ha-icon,
+  .oven-schedule-buttons .active-edit-cancel ha-icon { color: var(--oc-red); }
   .mode-select {
     width: 100%;
     padding: 9px 10px;
@@ -898,6 +903,7 @@ const STYLE = `
     display: flex;
     align-items: center;
     gap: 6px;
+    flex: 1 1 100%;
   }
   .cavity.is-active .btn-stop:not(:disabled) {
     background: var(--oc-red);
@@ -980,6 +986,8 @@ const NONE_OPTION = "__none__";
 const INDEFINITE_MINUTES = 1439;
 const HOLD_REPEAT_DELAY_MS = 450;
 const HOLD_REPEAT_INTERVAL_MS = 120;
+const OVEN_SCHEDULE_STORAGE_PREFIX = "oven-card:oven-schedule:";
+const OVEN_SCHEDULE_STORAGE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
 const EXTRA_TOGGLES = [
   { key: "lamp", icon: "mdi:lightbulb", activeIcon: "mdi:lightbulb-on" },
@@ -1045,6 +1053,10 @@ class OvenCard extends HTMLElement {
     this._repeatPointerActive = false;
     this._repeatClickResetTimer = null;
     this._repeatEndHandler = () => this._handleRepeatPointerEnd();
+    this._ovenScheduleSyncHandler = null;
+    this._inOvenScheduleSyncRender = false;
+    this._scheduleHelperClearing = new Set();
+    this._ovenScheduleHelperPending = new Map();
 
     this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
     this.shadowRoot.addEventListener("change", (e) => this._onChange(e));
@@ -1097,6 +1109,7 @@ class OvenCard extends HTMLElement {
       this._lastSignature = null;
       this._render();
     }
+    this._bindOvenScheduleSync();
     this._startClock();
   }
 
@@ -1105,10 +1118,28 @@ class OvenCard extends HTMLElement {
       clearInterval(this._clockTimer);
       this._clockTimer = null;
     }
+    this._unbindOvenScheduleSync();
     this._clearRepeat();
     this._repeatPointerActive = false;
     clearTimeout(this._repeatClickResetTimer);
     this._repeatClickResetTimer = null;
+  }
+
+  _bindOvenScheduleSync() {
+    if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+    if (!this._ovenScheduleSyncHandler) {
+      this._ovenScheduleSyncHandler = (event) =>
+        this._handleOvenScheduleStorageEvent(event);
+    }
+    window.addEventListener("oven-card-schedule-change", this._ovenScheduleSyncHandler);
+    window.addEventListener("storage", this._ovenScheduleSyncHandler);
+  }
+
+  _unbindOvenScheduleSync() {
+    if (typeof window === "undefined" || typeof window.removeEventListener !== "function") return;
+    if (!this._ovenScheduleSyncHandler) return;
+    window.removeEventListener("oven-card-schedule-change", this._ovenScheduleSyncHandler);
+    window.removeEventListener("storage", this._ovenScheduleSyncHandler);
   }
 
   _startClock() {
@@ -1296,8 +1327,13 @@ class OvenCard extends HTMLElement {
                 : "",
           timer:
             typeof rawDraft.timer === "string" ? rawDraft.timer.trim() : "",
+          schedule_finish:
+            typeof rawDraft.schedule_finish === "string"
+              ? rawDraft.schedule_finish.trim()
+              : "",
         };
         const hasSharedDraft = !!(draft.mode && draft.temperature && draft.time);
+        const scheduleHelper = draft.schedule_finish;
         const rawModeDefaults =
           def && def.mode_defaults && typeof def.mode_defaults === "object"
             ? def.mode_defaults
@@ -1330,6 +1366,7 @@ class OvenCard extends HTMLElement {
           prefix,
           entities,
           draft: hasSharedDraft ? draft : null,
+          scheduleHelper,
           modeDefaults: Object.keys(modeDefaults).length ? modeDefaults : null,
         };
       })
@@ -1346,6 +1383,14 @@ class OvenCard extends HTMLElement {
     for (const cavity of cavities) {
       scopes.push(["cavity", cavity.entities]);
       if (cavity.draft) scopes.push(["draft", cavity.draft]);
+      if (cavity.scheduleHelper) {
+        const helperState = hass.states[cavity.scheduleHelper];
+        parts.push(
+          "schedule",
+          cavity.scheduleHelper,
+          helperState ? helperState.state : ""
+        );
+      }
     }
     for (const [scope, entities] of scopes) {
       for (const [key, entityId] of Object.entries(entities)) {
@@ -1607,6 +1652,16 @@ class OvenCard extends HTMLElement {
     // is waiting for its start time, potentially with machine_state active.
     const scheduledByOven = ovenRawLower === "end";
     const sharedDraft = cavity.draft || null;
+    const scheduleHelperId = cavity.scheduleHelper || "";
+    const scheduleHelperStateObj = scheduleHelperId
+      ? hass.states[scheduleHelperId] || null
+      : null;
+    const scheduleHelperRaw = scheduleHelperStateObj
+      ? String(scheduleHelperStateObj.state ?? "").trim()
+      : "";
+    const scheduleHelperEmpty =
+      !scheduleHelperRaw ||
+      ["unknown", "unavailable"].includes(scheduleHelperRaw.toLowerCase());
     const timerId = sharedDraft && sharedDraft.timer ? sharedDraft.timer : "";
     const timerStateObj = timerId ? hass.states[timerId] || null : null;
     const timerState = timerStateObj ? timerStateObj.state : "";
@@ -1647,6 +1702,20 @@ class OvenCard extends HTMLElement {
     } else if (sharedDraft) {
       this._sharedActiveClearing.delete(sharedDraft.mode);
     }
+    if (scheduleHelperId) {
+      if (scheduledByOven) {
+        this._scheduleHelperClearing.delete(scheduleHelperId);
+      } else if (
+        !this._inOvenScheduleSyncRender &&
+        !this._scheduleHelperClearing.has(scheduleHelperId) &&
+        !scheduleHelperEmpty
+      ) {
+        this._scheduleHelperClearing.add(scheduleHelperId);
+        this._callHelperValue(scheduleHelperId, "").catch(() => {
+          this._scheduleHelperClearing.delete(scheduleHelperId);
+        });
+      }
+    }
     const useSharedDraft = useDraft && !!sharedDraft;
     const draft = useDraft
       ? useSharedDraft
@@ -1682,6 +1751,11 @@ class OvenCard extends HTMLElement {
         : opNum !== null && opNum > 0 && opNum < INDEFINITE_MINUTES
           ? opNum
           : null;
+    const scheduleSignature = [
+      String(val("oven_mode") || ""),
+      String(val("oven_setpoint") || ""),
+      scheduledCookMinutes !== null ? String(scheduledCookMinutes) : "",
+    ].join("|");
     const draftIndefinite =
       useDraft &&
       hasDraftMode &&
@@ -1712,12 +1786,48 @@ class OvenCard extends HTMLElement {
     let ovenScheduleTimes = null;
     let ovenScheduleUI = null;
     if (!scheduledByOven) {
-      this._ovenScheduleTimes.delete(draftKey);
+      if (this._inOvenScheduleSyncRender) {
+        // A storage sync event only refreshes the local cache here; the
+        // authoritative card for the ended/active cavity owns storage cleanup.
+        this._ovenScheduleTimes.delete(draftKey);
+      } else {
+        this._clearOvenScheduleTimes(draftKey);
+      }
+      this._ovenScheduleHelperPending.delete(draftKey);
       this._ovenScheduleUI.delete(draftKey);
     } else {
-      ovenScheduleTimes = this._ovenScheduleTimes.get(draftKey) || null;
+      if (scheduleHelperId) {
+        const helperTimes = this._readHelperOvenSchedule(
+          draftKey,
+          scheduleHelperId,
+          scheduleHelperRaw,
+          scheduleSignature
+        );
+        if (helperTimes) {
+          this._ovenScheduleTimes.set(draftKey, helperTimes);
+          ovenScheduleTimes = helperTimes;
+        } else {
+          this._ovenScheduleTimes.delete(draftKey);
+        }
+      } else {
+        const stored = this._readStoredOvenSchedule(draftKey, scheduleSignature);
+        if (stored.available) {
+          if (stored.times) {
+            this._ovenScheduleTimes.set(draftKey, stored.times);
+            ovenScheduleTimes = stored.times;
+          } else {
+            this._ovenScheduleTimes.delete(draftKey);
+          }
+        } else {
+          ovenScheduleTimes = this._ovenScheduleTimes.get(draftKey) || null;
+        }
+      }
       const ui = this._ovenScheduleUI.get(draftKey);
       ovenScheduleUI = ui && ui.open ? ui : null;
+      if (ovenScheduleUI) {
+        ovenScheduleUI.signature = scheduleSignature;
+        ovenScheduleUI.helper = scheduleHelperId;
+      }
     }
     if (!active) {
       this._editTempUI.delete(draftKey);
@@ -1904,7 +2014,7 @@ class OvenCard extends HTMLElement {
           <span class="fact-label">${esc(L("finish_at"))}</span>
           <span class="fact-value">${esc(finishDisplay)}</span>
         </div>
-        <button type="button" class="oven-schedule-edit-btn" data-action="edit-oven-schedule" data-draft-key="${esc(draftKey)}" data-cook-minutes="${esc(scheduledCookMinutes !== null ? scheduledCookMinutes : "")}" title="${esc(editTitle)}" aria-label="${esc(`${L("finish_at")}: ${finishDisplay}. ${editTitle}`)}">
+        <button type="button" class="oven-schedule-edit-btn" data-action="edit-oven-schedule" data-draft-key="${esc(draftKey)}" data-cook-minutes="${esc(scheduledCookMinutes !== null ? scheduledCookMinutes : "")}" data-schedule-signature="${esc(scheduleSignature)}" data-schedule-helper="${esc(scheduleHelperId)}" title="${esc(editTitle)}" aria-label="${esc(`${L("finish_at")}: ${finishDisplay}. ${editTitle}`)}">
           <ha-icon icon="mdi:pencil-outline"></ha-icon>
         </button>
       </div>`);
@@ -2281,7 +2391,7 @@ class OvenCard extends HTMLElement {
         };
         const [finishH, finishM] = splitTime(ovenScheduleUI.finish);
         const label = L("schedule_finish_at");
-        ovenScheduleEditorHTML = `<div class="schedule-editor oven-schedule-editor" data-draft-key="${esc(draftKey)}">
+        ovenScheduleEditorHTML = `<div class="schedule-editor oven-schedule-editor" data-draft-key="${esc(draftKey)}" data-schedule-helper="${esc(scheduleHelperId)}">
           <span class="schedule-label">${esc(label)}</span>
           <div class="schedule-time-controls">
             <div class="schedule-time-part">
@@ -2302,8 +2412,8 @@ class OvenCard extends HTMLElement {
             </div>
           </div>
           <div class="oven-schedule-buttons">
-            <button type="button" class="reset-btn" data-action="confirm-oven-schedule">${esc(L("schedule_confirm"))}</button>
-            <button type="button" class="reset-btn" data-action="cancel-oven-schedule">${esc(L("cancel"))}</button>
+            <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-oven-schedule"><ha-icon icon="mdi:check"></ha-icon><span>${esc(L("schedule_confirm"))}</span></button>
+            <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-oven-schedule"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
           </div>
         </div>`;
       }
@@ -3204,15 +3314,320 @@ class OvenCard extends HTMLElement {
     return hours * 60 + minutes;
   }
 
+  _ovenScheduleStorageKey(draftKey) {
+    return `${OVEN_SCHEDULE_STORAGE_PREFIX}${draftKey}`;
+  }
+
+  _ovenScheduleStorage() {
+    try {
+      if (typeof window === "undefined" || !window.localStorage) return null;
+      return window.localStorage;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  _nextFinishTimestamp(finish) {
+    const minutes = this._parseClockTimeMinutes(finish);
+    if (minutes === null) return 0;
+    const now = new Date();
+    const finishAt = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      Math.floor(minutes / 60),
+      minutes % 60,
+      0,
+      0
+    );
+    if (finishAt.getTime() <= now.getTime()) {
+      finishAt.setDate(finishAt.getDate() + 1);
+    }
+    return finishAt.getTime();
+  }
+
+  _buildOvenScheduleToken(times) {
+    const finish =
+      times && this._parseClockTimeMinutes(times.finish) !== null
+        ? times.finish
+        : "";
+    if (!finish) return "";
+    const finishDate = new Date(this._nextFinishTimestamp(finish));
+    const pad = (n) => String(n).padStart(2, "0");
+    const stamp = `${finishDate.getFullYear()}-${pad(finishDate.getMonth() + 1)}-${pad(finishDate.getDate())}T${finish}`;
+    const signature =
+      times && typeof times.signature === "string" ? times.signature : "";
+    return signature ? `${stamp}|${signature}` : stamp;
+  }
+
+  _parseOvenScheduleToken(raw, signature = "") {
+    const text = String(raw ?? "").trim();
+    if (!text || ["unknown", "unavailable"].includes(text.toLowerCase())) {
+      return null;
+    }
+    if (/^\d{2}:\d{2}$/.test(text)) {
+      return this._parseClockTimeMinutes(text) === null
+        ? null
+        : { finish: text, finishAt: 0, signature: "" };
+    }
+    const parts = text.split("|");
+    const datePart = parts.shift() || "";
+    const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2})?$/.exec(
+      datePart
+    );
+    if (!match) return null;
+    const finish = `${match[4]}:${match[5]}`;
+    if (this._parseClockTimeMinutes(finish) === null) return null;
+    const finishAt = new Date(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+      Number(match[4]),
+      Number(match[5]),
+      0,
+      0
+    ).getTime();
+    if (!Number.isFinite(finishAt)) return null;
+    if (Date.now() > finishAt + 60 * 60 * 1000) return null;
+    const storedSignature = parts.join("|");
+    if (storedSignature && signature && storedSignature !== signature) {
+      return null;
+    }
+    return { finish, finishAt, signature: storedSignature };
+  }
+
+  _readHelperOvenSchedule(draftKey, helperId, raw, signature = "") {
+    let effectiveRaw = raw;
+    const pending = this._ovenScheduleHelperPending.get(draftKey);
+    if (pending && pending.helperId === helperId) {
+      const normalize = (value) => {
+        const text = String(value ?? "").trim();
+        return ["unknown", "unavailable"].includes(text.toLowerCase())
+          ? ""
+          : text;
+      };
+      const current = normalize(raw);
+      const wanted = normalize(pending.value);
+      const base = normalize(pending.baseRaw);
+      if (current === wanted || current !== base) {
+        this._ovenScheduleHelperPending.delete(draftKey);
+        effectiveRaw = raw;
+      } else {
+        effectiveRaw = pending.value;
+      }
+    }
+    const parsed = this._parseOvenScheduleToken(effectiveRaw, signature);
+    return parsed ? { finish: parsed.finish, signature: parsed.signature } : null;
+  }
+
+  _readStoredOvenSchedule(draftKey, signature = "") {
+    const storage = this._ovenScheduleStorage();
+    if (!storage) return { available: false, times: null };
+    const key = this._ovenScheduleStorageKey(draftKey);
+    let raw = null;
+    try {
+      raw = storage.getItem(key);
+    } catch (err) {
+      return { available: false, times: null };
+    }
+    if (!raw) return { available: true, times: null };
+    let parsed = null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      parsed = null;
+    }
+    const finish =
+      parsed && typeof parsed.finish === "string" ? parsed.finish.trim() : "";
+    const savedAt = parsed ? Number(parsed.savedAt) : NaN;
+    const finishAt = parsed ? Number(parsed.finishAt) : NaN;
+    const storedSignature =
+      parsed && typeof parsed.signature === "string" ? parsed.signature : "";
+    const expired =
+      (Number.isFinite(savedAt) &&
+        savedAt > 0 &&
+        Date.now() - savedAt > OVEN_SCHEDULE_STORAGE_MAX_AGE_MS) ||
+      (Number.isFinite(finishAt) &&
+        finishAt > 0 &&
+        Date.now() > finishAt + 60 * 60 * 1000);
+    const signatureMismatch =
+      !!storedSignature && !!signature && storedSignature !== signature;
+    if (
+      this._parseClockTimeMinutes(finish) === null ||
+      expired ||
+      signatureMismatch
+    ) {
+      try {
+        storage.removeItem(key);
+      } catch (err) {
+        /* ignore */
+      }
+      return { available: true, times: null };
+    }
+    return { available: true, times: { finish, signature: storedSignature } };
+  }
+
+  _writeStoredOvenSchedule(draftKey, times) {
+    const storage = this._ovenScheduleStorage();
+    if (!storage) return;
+    const key = this._ovenScheduleStorageKey(draftKey);
+    try {
+      if (times && times.finish) {
+        storage.setItem(
+          key,
+          JSON.stringify({
+            finish: times.finish,
+            finishAt: this._nextFinishTimestamp(times.finish),
+            signature:
+              typeof times.signature === "string" ? times.signature : "",
+            savedAt: Date.now(),
+          })
+        );
+      } else {
+        storage.removeItem(key);
+      }
+    } catch (err) {
+      /* ignore quota or privacy-mode storage errors */
+    }
+  }
+
+  _clearOvenScheduleTimes(draftKey) {
+    const hadMemory = this._ovenScheduleTimes.delete(draftKey);
+    this._ovenScheduleHelperPending.delete(draftKey);
+    const storage = this._ovenScheduleStorage();
+    let removedStored = false;
+    if (storage) {
+      const key = this._ovenScheduleStorageKey(draftKey);
+      try {
+        if (storage.getItem(key) !== null) {
+          storage.removeItem(key);
+          removedStored = true;
+        }
+      } catch (err) {
+        /* ignore */
+      }
+    }
+    if (hadMemory || removedStored) {
+      this._notifyOvenScheduleChange(this._ovenScheduleStorageKey(draftKey));
+    }
+  }
+
+  _setOvenScheduleTimes(draftKey, times, helperId = "") {
+    const finish =
+      times && this._parseClockTimeMinutes(times.finish) !== null
+        ? times.finish
+        : "";
+    const signature =
+      times && typeof times.signature === "string" ? times.signature : "";
+    const prev = this._ovenScheduleTimes.get(draftKey) || null;
+    const next = finish ? { finish, signature } : null;
+    if (next) this._ovenScheduleTimes.set(draftKey, next);
+    else this._ovenScheduleTimes.delete(draftKey);
+    const helper = typeof helperId === "string" ? helperId : "";
+    if (!helper) {
+      this._writeStoredOvenSchedule(draftKey, next);
+    }
+    if (helper && this._hass) {
+      const token = next ? this._buildOvenScheduleToken(next) : "";
+      const helperState = this._hass.states[helper];
+      const baseRaw = helperState ? String(helperState.state ?? "") : "";
+      this._ovenScheduleHelperPending.set(draftKey, {
+        helperId: helper,
+        value: token,
+        baseRaw,
+      });
+      this._callHelperValue(helper, token).catch(() => {
+        const pending = this._ovenScheduleHelperPending.get(draftKey);
+        if (
+          pending &&
+          pending.helperId === helper &&
+          pending.value === token
+        ) {
+          this._ovenScheduleHelperPending.delete(draftKey);
+        }
+        this._lastSignature = null;
+        this._render();
+      });
+    }
+    const changed =
+      !!prev !== !!next ||
+      (prev &&
+        next &&
+        (prev.finish !== next.finish || prev.signature !== next.signature));
+    if (changed) {
+      this._notifyOvenScheduleChange(this._ovenScheduleStorageKey(draftKey));
+    }
+  }
+
+  _notifyOvenScheduleChange(key) {
+    if (typeof window === "undefined" || typeof window.dispatchEvent !== "function") return;
+    const EventCtor =
+      window.CustomEvent ||
+      (typeof CustomEvent !== "undefined" ? CustomEvent : null);
+    if (!EventCtor) return;
+    try {
+      window.dispatchEvent(
+        new EventCtor("oven-card-schedule-change", {
+          detail: { key, source: this },
+        })
+      );
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  _handleOvenScheduleStorageEvent(event) {
+    if (!this._hass || !event) return;
+    if (event.type === "storage") {
+      if (!event.key || !String(event.key).startsWith(OVEN_SCHEDULE_STORAGE_PREFIX)) {
+        return;
+      }
+    } else if (event.type === "oven-card-schedule-change") {
+      if (event.detail && event.detail.source === this) return;
+      if (
+        event.detail &&
+        event.detail.key &&
+        !String(event.detail.key).startsWith(OVEN_SCHEDULE_STORAGE_PREFIX)
+      ) {
+        return;
+      }
+    } else {
+      return;
+    }
+    this._lastSignature = null;
+    this._inOvenScheduleSyncRender = true;
+    try {
+      this._render();
+    } finally {
+      this._inOvenScheduleSyncRender = false;
+    }
+  }
+
   _openOvenScheduleEditor(button) {
     if (!this._hass || !button) return;
     const draftKey = button.dataset.draftKey || "";
     if (!draftKey) return;
+    const signature = button.dataset.scheduleSignature || "";
+    const helperId = button.dataset.scheduleHelper || "";
     const existing = this._ovenScheduleUI.get(draftKey);
     if (existing && existing.open) {
+      if (!existing.signature) existing.signature = signature;
+      if (!existing.helper) existing.helper = helperId;
       this._ovenScheduleUI.set(draftKey, existing);
     } else {
-      const saved = this._ovenScheduleTimes.get(draftKey);
+      let saved = null;
+      if (helperId) {
+        saved = this._ovenScheduleTimes.get(draftKey) || null;
+      } else {
+        const stored = this._readStoredOvenSchedule(draftKey, signature);
+        if (stored.available) {
+          saved = stored.times;
+          if (saved) this._ovenScheduleTimes.set(draftKey, saved);
+          else this._ovenScheduleTimes.delete(draftKey);
+        } else {
+          saved = this._ovenScheduleTimes.get(draftKey) || null;
+        }
+      }
       const savedFinish =
         typeof saved === "string" ? saved : (saved && saved.finish) || "";
       const cookMinutes = Number(button.dataset.cookMinutes);
@@ -3228,6 +3643,8 @@ class OvenCard extends HTMLElement {
         open: true,
         finish,
         error: null,
+        signature,
+        helper: helperId,
       });
     }
     this._startError = null;
@@ -3311,11 +3728,21 @@ class OvenCard extends HTMLElement {
       button.dataset.draftKey || (editor && editor.dataset.draftKey) || "";
     if (!draftKey) return;
     const finish = this._readOvenScheduleEditor(editor, true);
-    if (!finish) {
-      this._ovenScheduleTimes.delete(draftKey);
-    } else {
-      this._ovenScheduleTimes.set(draftKey, { finish });
-    }
+    const ui = this._ovenScheduleUI.get(draftKey);
+    const signature =
+      (ui && typeof ui.signature === "string" && ui.signature) ||
+      button.dataset.scheduleSignature ||
+      "";
+    const helperId =
+      (ui && typeof ui.helper === "string" && ui.helper) ||
+      (editor && editor.dataset.scheduleHelper) ||
+      button.dataset.scheduleHelper ||
+      "";
+    this._setOvenScheduleTimes(
+      draftKey,
+      finish ? { finish, signature } : null,
+      helperId
+    );
     this._ovenScheduleUI.delete(draftKey);
     this._startError = null;
     this._lastSignature = null;

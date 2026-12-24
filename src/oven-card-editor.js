@@ -396,6 +396,7 @@ class OvenCardEditor extends HTMLElement {
         draftPicker("temperature", "input_number", "editor_draft_temperature"),
         draftPicker("time", "input_number", "editor_draft_time"),
         draftPicker("timer", "timer", "editor_draft_timer"),
+        draftPicker("schedule_finish", "input_text", "editor_draft_schedule_finish"),
       ].join("");
 
       const defaultsOpenAttr = this._openAdvanced[`defaults-${slotKey}`] ? " open" : "";
