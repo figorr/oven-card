@@ -1,3 +1,10 @@
+# [1.11.0](https://github.com/figorr/oven-card/compare/v1.10.0...v1.11.0) (2026-12-24)
+
+
+### Features
+
+* align edit controls and prefill time edit from remaining time ([38aec17](https://github.com/figorr/oven-card/commit/38aec17e63ed5cc86869750c39e62f0f61cd77d8))
+
 # [1.10.0](https://github.com/figorr/oven-card/compare/v1.9.0...v1.10.0) (2026-12-22)
 
 
