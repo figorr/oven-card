@@ -1,3 +1,10 @@
+# [1.12.0](https://github.com/figorr/oven-card/compare/v1.11.0...v1.12.0) (2026-12-24)
+
+
+### Features
+
+* refine active edit controls and add README screenshots ([51bbe62](https://github.com/figorr/oven-card/commit/51bbe62df492d4053ba1be784996c671824421d5))
+
 # [1.11.0](https://github.com/figorr/oven-card/compare/v1.10.0...v1.11.0) (2026-12-24)
 
 
