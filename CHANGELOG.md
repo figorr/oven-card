@@ -1,3 +1,10 @@
+# [1.13.0](https://github.com/figorr/oven-card/compare/v1.12.0...v1.13.0) (2026-12-24)
+
+
+### Features
+
+* sync scheduled finish times across devices ([09f0545](https://github.com/figorr/oven-card/commit/09f05451a6d13e16c1ee9bd5dd1d4ebdd05291b3))
+
 # [1.12.0](https://github.com/figorr/oven-card/compare/v1.11.0...v1.12.0) (2026-12-24)
 
 
