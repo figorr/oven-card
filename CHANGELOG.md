@@ -1,3 +1,10 @@
+## [1.14.1](https://github.com/figorr/oven-card/compare/v1.14.0...v1.14.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* treat zero cook time as no-timer ([0667a97](https://github.com/figorr/oven-card/commit/0667a97742904d8accf0f74d3ec4b80833a77717))
+
 # [1.14.0](https://github.com/figorr/oven-card/compare/v1.13.0...v1.14.0) (2026-12-25)
 
 
