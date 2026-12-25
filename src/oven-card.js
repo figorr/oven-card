@@ -3363,7 +3363,8 @@ class OvenCard extends HTMLElement {
       );
     }
     if (current !== null && next === current) return;
-    draft[field] = key === "cook_time" && next <= 0 ? null : next;
+    draft[field] =
+      key === "cook_time" && next <= 0 ? INDEFINITE_MINUTES : next;
     this._drafts.set(draftKey, draft);
     this._startError = null;
     this._lastSignature = null;
@@ -4159,17 +4160,20 @@ class OvenCard extends HTMLElement {
       if (total > INDEFINITE_MINUTES) total = INDEFINITE_MINUTES;
       if (total <= 0) total = 0;
     }
-    const normHours = total > 0 ? String(Math.floor(total / 60)) : "";
-    const normMins = total > 0 ? String(total % 60) : "";
+    const draft = hoursEl ? hoursEl.dataset.draft === "true" : false;
+    // Setting a draft cook time to 0 h 0 min is the same as choosing "Sin
+    // tiempo": keep the internal 23:59 no-timer sentinel but show 0 h 0 min.
+    const draftTotal = draft && total <= 0 ? INDEFINITE_MINUTES : total;
+    const normHours = total > 0 ? String(Math.floor(total / 60)) : draft ? "0" : "";
+    const normMins = total > 0 ? String(total % 60) : draft ? "0" : "";
     if (hoursEl) hoursEl.value = normHours;
     if (minutesEl) minutesEl.value = normMins;
     this._startError = null;
-    const draft = hoursEl ? hoursEl.dataset.draft === "true" : false;
     if (draft) {
       const helperEntity = (hoursEl && hoursEl.dataset.helperEntity) || "";
       const draftKey = (hoursEl && hoursEl.dataset.draftKey) || "";
       if (helperEntity) {
-        this._callHelperValue(helperEntity, total > 0 ? total : 0).catch(() => {});
+        this._callHelperValue(helperEntity, draftTotal).catch(() => {});
         return;
       }
       const localDraft = this._drafts.get(draftKey);
@@ -4178,7 +4182,7 @@ class OvenCard extends HTMLElement {
         this._render();
         return;
       }
-      localDraft.cookTime = total > 0 ? total : null;
+      localDraft.cookTime = draftTotal;
       this._drafts.set(draftKey, localDraft);
       this._lastSignature = null;
       this._render();
@@ -4807,6 +4811,9 @@ class OvenCard extends HTMLElement {
             const step = this._defaultStep(key, attrs);
             helperValue = this._clampAndAlign(Number(raw), attrs, key, step);
           }
+          if (key === "cook_time" && helperValue <= 0) {
+            helperValue = INDEFINITE_MINUTES;
+          }
           this._callHelperValue(helperEntity, helperValue).catch(() => {});
           return;
         }
@@ -4831,7 +4838,10 @@ class OvenCard extends HTMLElement {
           const attrs = (stateObj && stateObj.attributes) || {};
           const step = this._defaultStep(key, attrs);
           const aligned = this._clampAndAlign(Number(raw), attrs, key, step);
-          draft[field] = key === "cook_time" && aligned <= 0 ? null : aligned;
+          draft[field] =
+            key === "cook_time" && aligned <= 0
+              ? INDEFINITE_MINUTES
+              : aligned;
         }
         this._drafts.set(draftKey, draft);
         this._lastSignature = null;
