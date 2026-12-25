@@ -1,3 +1,10 @@
+# [1.14.0](https://github.com/figorr/oven-card/compare/v1.13.0...v1.14.0) (2026-12-25)
+
+
+### Features
+
+* add stop confirmation and improve edit control contrast ([86f9876](https://github.com/figorr/oven-card/commit/86f9876b13bf3aa2a5dce2dd8872e42a0411b135))
+
 # [1.13.0](https://github.com/figorr/oven-card/compare/v1.12.0...v1.13.0) (2026-12-24)
 
 
