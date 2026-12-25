@@ -537,7 +537,7 @@ const STYLE = `
     background: color-mix(in srgb, currentColor 18%, transparent);
   }
   .timer-toggle:not(:disabled):active { transform: scale(0.96); }
-  .timer-toggle:disabled { cursor: default; opacity: 0.55; }
+  .timer-toggle:disabled { cursor: default; opacity: 1; }
   .timer-toggle.edit-toggle {
     color: var(--oc-blue);
     background: color-mix(in srgb, var(--oc-blue) 12%, transparent);
@@ -583,6 +583,17 @@ const STYLE = `
   .oven-schedule-buttons .active-edit-confirm ha-icon { color: var(--oc-green); }
   .active-edit-actions .active-edit-cancel ha-icon,
   .oven-schedule-buttons .active-edit-cancel ha-icon { color: var(--oc-red); }
+  .oven-schedule-buttons .reset-btn,
+  .stop-confirm-actions .reset-btn {
+    background: var(--oc-input-bg);
+    border-color: color-mix(in srgb, var(--oc-blue) 45%, var(--oc-border));
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  }
+  .oven-schedule-buttons .reset-btn:hover,
+  .stop-confirm-actions .reset-btn:hover {
+    background: color-mix(in srgb, var(--oc-blue) 16%, var(--oc-input-bg));
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24);
+  }
   .mode-select {
     width: 100%;
     padding: 9px 10px;
@@ -905,6 +916,42 @@ const STYLE = `
     gap: 6px;
     flex: 1 1 100%;
   }
+  .stop-confirm-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--oc-red) 10%, var(--oc-input-bg));
+    border: 1px solid color-mix(in srgb, var(--oc-red) 38%, transparent);
+  }
+  .stop-confirm-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .stop-confirm-head ha-icon {
+    --mdc-icon-size: 16px;
+    color: var(--oc-red);
+    flex-shrink: 0;
+  }
+  .stop-confirm-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: var(--oc-red);
+  }
+  .stop-confirm-countdown {
+    margin-left: auto;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--oc-muted);
+    white-space: nowrap;
+  }
+  .stop-confirm-editor .active-edit-actions { margin-top: 0; }
   .cavity.is-active .btn-stop:not(:disabled) {
     background: var(--oc-red);
     color: #fff;
@@ -986,6 +1033,8 @@ const NONE_OPTION = "__none__";
 const INDEFINITE_MINUTES = 1439;
 const HOLD_REPEAT_DELAY_MS = 450;
 const HOLD_REPEAT_INTERVAL_MS = 120;
+const STOP_CONFIRM_TIMEOUT_MS = 8000;
+const STOP_CONFIRM_COUNTDOWN_INTERVAL_MS = 250;
 const OVEN_SCHEDULE_STORAGE_PREFIX = "oven-card:oven-schedule:";
 const OVEN_SCHEDULE_STORAGE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
@@ -1057,6 +1106,7 @@ class OvenCard extends HTMLElement {
     this._inOvenScheduleSyncRender = false;
     this._scheduleHelperClearing = new Set();
     this._ovenScheduleHelperPending = new Map();
+    this._stopConfirmUI = new Map();
 
     this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
     this.shadowRoot.addEventListener("change", (e) => this._onChange(e));
@@ -1119,6 +1169,7 @@ class OvenCard extends HTMLElement {
       this._clockTimer = null;
     }
     this._unbindOvenScheduleSync();
+    this._clearAllStopConfirms();
     this._clearRepeat();
     this._repeatPointerActive = false;
     clearTimeout(this._repeatClickResetTimer);
@@ -1837,6 +1888,16 @@ class OvenCard extends HTMLElement {
     const editTimeUI = active ? this._editTimeUI.get(draftKey) || null : null;
     const tempEditing = !!(editTempUI && editTempUI.open);
     const timeEditing = !!(editTimeUI && editTimeUI.open);
+    const editInProgress = tempEditing || timeEditing;
+    const stopConfirmEntry = this._stopConfirmUI.get(draftKey) || null;
+    const stopConfirmOpen = !!(
+      stopConfirmEntry &&
+      active &&
+      !editInProgress
+    );
+    if (stopConfirmEntry && !stopConfirmOpen) {
+      this._clearStopConfirm(draftKey);
+    }
     const controlsLocked = timerActive || schedulePending;
     const canSchedule =
       useSharedDraft &&
@@ -2322,15 +2383,21 @@ class OvenCard extends HTMLElement {
           </button>`);
         } else {
           const stopState = hass.states[ents.stop];
-          const editInProgress = tempEditing || timeEditing;
           const stopDisabled =
-            !stopState || !(occupied || schedulePending) || editInProgress;
+            !stopState ||
+            !(occupied || schedulePending) ||
+            editInProgress ||
+            stopConfirmOpen;
           const stopLabel = schedulePending || scheduled ? L("cancel") : L("stop");
           const stopIcon = schedulePending || scheduled ? "mdi:close" : "mdi:stop";
-          const cancelAttrs =
-            timerActive || schedulePending
-              ? ` data-action="cancel-schedule" data-timer-active="${timerActive ? "true" : "false"}" data-timer="${esc(timerId)}" data-draft-key="${esc(draftKey)}"${helperAttrs}`
-              : ` data-action="press" data-entity="${esc(ents.stop)}"`;
+          let cancelAttrs;
+          if (timerActive || schedulePending) {
+            cancelAttrs = ` data-action="cancel-schedule" data-timer-active="${timerActive ? "true" : "false"}" data-timer="${esc(timerId)}" data-draft-key="${esc(draftKey)}"${helperAttrs}`;
+          } else if (active) {
+            cancelAttrs = ` data-action="stop-request" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.stop)}"`;
+          } else {
+            cancelAttrs = ` data-action="press" data-entity="${esc(ents.stop)}"`;
+          }
           actions.push(`<button type="button" class="btn-action btn-stop"${cancelAttrs} ${stopDisabled ? "disabled" : ""}>
             <ha-icon icon="${stopIcon}"></ha-icon>
             <span>${esc(stopLabel)}</span>
@@ -2417,6 +2484,20 @@ class OvenCard extends HTMLElement {
           </div>
         </div>`;
       }
+      const stopConfirmHTML =
+        stopConfirmOpen && stopConfirmEntry
+          ? `<div class="stop-confirm-editor" data-draft-key="${esc(draftKey)}">
+              <div class="stop-confirm-head">
+                <ha-icon icon="mdi:alert-circle-outline"></ha-icon>
+                <span class="stop-confirm-title">${esc(L("stop_confirm_title"))}</span>
+                <span class="stop-confirm-countdown" data-stop-countdown="${esc(draftKey)}">${esc(L("stop_confirm_countdown", { seconds: Math.max(0, stopConfirmEntry.remaining) }))}</span>
+              </div>
+              <div class="active-edit-actions stop-confirm-actions">
+                <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-stop" data-draft-key="${esc(draftKey)}" data-entity="${esc(stopConfirmEntry.entity)}"><ha-icon icon="mdi:check"></ha-icon><span>${esc(L("schedule_confirm"))}</span></button>
+                <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-stop" data-draft-key="${esc(draftKey)}"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
+              </div>
+            </div>`
+          : "";
       const scheduleErrorKey =
         scheduleUI && scheduleUI.error ? scheduleUI.error : null;
       const modeHintHTML =
@@ -2427,6 +2508,7 @@ class OvenCard extends HTMLElement {
         ${modeHTML}
         ${steppers.length ? `<div class="steppers">${steppers.join("")}</div>` : ""}
         ${actions.length ? `<div class="actions">${actions.join("")}</div>` : ""}
+        ${stopConfirmHTML}
         ${modeHintHTML}
         ${scheduleRowHTML}
         ${startErrorKey ? `<div class="control-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(startErrorKey))}</span></div>` : ""}
@@ -3762,6 +3844,91 @@ class OvenCard extends HTMLElement {
     this._render();
   }
 
+  _openStopConfirm(button) {
+    if (!this._hass || !button) return;
+    const draftKey = button.dataset.draftKey || "";
+    const entity = button.dataset.entity || "";
+    if (!draftKey || !entity) return;
+    this._clearStopConfirm(draftKey);
+    const entry = {
+      entity,
+      remaining: Math.ceil(STOP_CONFIRM_TIMEOUT_MS / 1000),
+      deadline: 0,
+      timeout: null,
+      interval: null,
+    };
+    this._stopConfirmUI.set(draftKey, entry);
+    this._startStopConfirmCountdown(draftKey, entry);
+    this._startError = null;
+    this._lastSignature = null;
+    this._render();
+  }
+
+  _startStopConfirmCountdown(draftKey, entry) {
+    entry.deadline = Date.now() + STOP_CONFIRM_TIMEOUT_MS;
+    entry.timeout = setTimeout(() => {
+      const current = this._stopConfirmUI.get(draftKey);
+      if (!current || current !== entry) return;
+      this._clearStopConfirm(draftKey);
+      this._lastSignature = null;
+      if (this._hass) this._render();
+    }, STOP_CONFIRM_TIMEOUT_MS);
+    entry.interval = setInterval(() => {
+      const current = this._stopConfirmUI.get(draftKey);
+      if (!current || current !== entry) return;
+      const next = Math.max(
+        0,
+        Math.ceil((current.deadline - Date.now()) / 1000)
+      );
+      if (next === current.remaining) return;
+      current.remaining = next;
+      const text = t(this._hass, "stop_confirm_countdown", { seconds: next });
+      this.shadowRoot
+        .querySelectorAll(".stop-confirm-countdown")
+        .forEach((node) => {
+          if (node.dataset.stopCountdown === draftKey) node.textContent = text;
+        });
+    }, STOP_CONFIRM_COUNTDOWN_INTERVAL_MS);
+  }
+
+  _clearStopConfirm(draftKey) {
+    const entry = this._stopConfirmUI.get(draftKey);
+    if (!entry) return false;
+    if (entry.timeout) clearTimeout(entry.timeout);
+    if (entry.interval) clearInterval(entry.interval);
+    entry.timeout = null;
+    entry.interval = null;
+    this._stopConfirmUI.delete(draftKey);
+    return true;
+  }
+
+  _clearAllStopConfirms() {
+    for (const key of [...this._stopConfirmUI.keys()]) {
+      this._clearStopConfirm(key);
+    }
+  }
+
+  _confirmStop(button) {
+    if (!button) return;
+    const draftKey = button.dataset.draftKey || "";
+    const entry = this._stopConfirmUI.get(draftKey) || null;
+    const entity = (entry && entry.entity) || button.dataset.entity || "";
+    this._clearStopConfirm(draftKey);
+    this._startError = null;
+    this._lastSignature = null;
+    this._render();
+    if (entity) this._press(entity);
+  }
+
+  _cancelStop(button) {
+    if (!button) return;
+    const draftKey = button.dataset.draftKey || "";
+    this._clearStopConfirm(draftKey);
+    this._startError = null;
+    this._lastSignature = null;
+    this._render();
+  }
+
   _openSchedule(button) {
     if (!this._hass || !button) return;
     const draftKey = button.dataset.draftKey || "";
@@ -4030,6 +4197,7 @@ class OvenCard extends HTMLElement {
     const draftKey = button.dataset.draftKey || "";
     const entityId = button.dataset.entity || "";
     if (!draftKey || !entityId) return;
+    this._clearStopConfirm(draftKey);
     const stateObj = this._hass.states[entityId] || null;
     const attrs = (stateObj && stateObj.attributes) || {};
     let value = this._parseNumeric(stateObj ? stateObj.state : null);
@@ -4110,6 +4278,7 @@ class OvenCard extends HTMLElement {
     const draftKey = button.dataset.draftKey || "";
     const entityId = button.dataset.entity || "";
     if (!draftKey || !entityId) return;
+    this._clearStopConfirm(draftKey);
     const stateObj = this._hass.states[entityId] || null;
     const current = this._parseNumeric(stateObj ? stateObj.state : null);
     const finishEntity = button.dataset.finishEntity || "";
@@ -4460,6 +4629,12 @@ class OvenCard extends HTMLElement {
         this._toggleTimer(actionEl);
       } else if (action === "start") {
         this._startCook(actionEl.dataset.entity, actionEl.dataset);
+      } else if (action === "stop-request") {
+        this._openStopConfirm(actionEl);
+      } else if (action === "confirm-stop") {
+        this._confirmStop(actionEl);
+      } else if (action === "cancel-stop") {
+        this._cancelStop(actionEl);
       } else if (action === "press") {
         this._press(actionEl.dataset.entity);
       }

@@ -71,6 +71,8 @@
   "hours_short": "h",
   "start": "Iniciar",
   "stop": "Aturar",
+  "stop_confirm_title": "Aturar la cocció?",
+  "stop_confirm_countdown": "Es tanca en {seconds} s",
   "extras": "Controls",
   "lamp": "Llum",
   "fast_preheat": "Preescalf. ràpid",

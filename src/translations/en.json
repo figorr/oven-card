@@ -71,6 +71,8 @@
   "hours_short": "h",
   "start": "Start",
   "stop": "Stop",
+  "stop_confirm_title": "Stop cooking?",
+  "stop_confirm_countdown": "Closes in {seconds} s",
   "extras": "Controls",
   "lamp": "Lamp",
   "fast_preheat": "Fast preheat",

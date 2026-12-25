@@ -71,6 +71,8 @@
   "hours_short": "h",
   "start": "Iniciar",
   "stop": "Detener",
+  "stop_confirm_title": "¿Detener la cocción?",
+  "stop_confirm_countdown": "Se cierra en {seconds} s",
   "extras": "Controles",
   "lamp": "Lámpara",
   "fast_preheat": "Precalent. rápido",
