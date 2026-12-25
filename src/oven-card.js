@@ -1813,11 +1813,19 @@ class OvenCard extends HTMLElement {
       draftModeSupportsTime &&
       typeof draft.cookTime === "number" &&
       draft.cookTime >= INDEFINITE_MINUTES;
+    // LocalThings reports 0 in cook_time/operation_time when a no-timer cook
+    // is started from the oven panel, while card no-timer drafts use the
+    // 23:59 sentinel. Treat both 0 and the sentinel (or a missing value) as
+    // "Sin tiempo" in active or scheduled states; only a finite positive
+    // value below the sentinel means "Con tiempo".
+    const effectiveCookMinutes =
+      rawCookTimeNum !== null ? rawCookTimeNum : opNum;
+    const hasFiniteCookTime =
+      effectiveCookMinutes !== null &&
+      effectiveCookMinutes > 0 &&
+      effectiveCookMinutes < INDEFINITE_MINUTES;
     const activeIndefinite =
-      !useDraft &&
-      (active || scheduled) &&
-      ((rawCookTimeNum !== null && rawCookTimeNum >= INDEFINITE_MINUTES) ||
-        (opNum !== null && opNum >= INDEFINITE_MINUTES));
+      !useDraft && (active || scheduled) && !hasFiniteCookTime;
     const indefinite = draftIndefinite || activeIndefinite;
 
     let schedulePending = false;
