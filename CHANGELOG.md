@@ -1,3 +1,10 @@
+## [1.14.2](https://github.com/figorr/oven-card/compare/v1.14.1...v1.14.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* treat zero draft cook time as no-timer ([cf38b76](https://github.com/figorr/oven-card/commit/cf38b76c0c30b815240ebfd7c957be3e8d20570c))
+
 ## [1.14.1](https://github.com/figorr/oven-card/compare/v1.14.0...v1.14.1) (2026-12-25)
 
 
