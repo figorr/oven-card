@@ -159,6 +159,7 @@
   "editor_draft_timer": "Helper de temporizador (timer)",
   "editor_draft_schedule_finish": "Helper de fin de programación (input_text)",
   "schedule_finish": "Programar fin",
+  "schedule_finish_hint": "Elige la hora de finalización. La cocción se iniciará automáticamente para terminar a esa hora.",
   "schedule_finish_at": "Finalizar a las",
   "schedule_error_past": "La hora de finalización debe ser futura.",
   "schedule_error_too_soon": "La hora de finalización no deja tiempo suficiente para la cocción.",
@@ -192,5 +193,12 @@
   "power_off": "Apagado",
   "entity_power": "Encendido (Power)",
   "power": "Encendido",
-  "edit": "Editar"
+  "edit": "Editar",
+  "edit_close": "Cerrar",
+  "edit_temperature_title": "Editar temperatura",
+  "edit_temperature_hint": "Ajusta la temperatura objetivo. El cambio se enviará al horno al confirmar.",
+  "edit_time_title": "Editar tiempo de cocción",
+  "edit_time_hint": "Ajusta el tiempo de cocción; se precarga el tiempo restante. El cambio se enviará al horno al confirmar.",
+  "edit_schedule_title": "Editar hora de finalización",
+  "edit_schedule_hint": "Indica la hora de fin de la cocción programada. La hora de inicio se calculará automáticamente."
 }

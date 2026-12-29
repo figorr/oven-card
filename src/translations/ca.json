@@ -159,6 +159,7 @@
   "editor_draft_timer": "Helper de temporitzador (timer)",
   "editor_draft_schedule_finish": "Helper de fi de programació (input_text)",
   "schedule_finish": "Programar final",
+  "schedule_finish_hint": "Tria l'hora de finalització. La cocció s'iniciarà automàticament per acabar a aquesta hora.",
   "schedule_finish_at": "Finalitzar a les",
   "schedule_error_past": "L'hora de finalització ha de ser futura.",
   "schedule_error_too_soon": "L'hora de finalització no deixa prou temps per a la cocció.",
@@ -192,5 +193,12 @@
   "power_off": "Apagat",
   "entity_power": "Encesa (Power)",
   "power": "Encesa",
-  "edit": "Edita"
+  "edit": "Edita",
+  "edit_close": "Tancar",
+  "edit_temperature_title": "Editar temperatura",
+  "edit_temperature_hint": "Ajusta la temperatura objectiu. El canvi s'enviarà al forn en confirmar.",
+  "edit_time_title": "Editar temps de cocció",
+  "edit_time_hint": "Ajusta el temps de cocció; es precarrega el temps restant. El canvi s'enviarà al forn en confirmar.",
+  "edit_schedule_title": "Editar hora de finalització",
+  "edit_schedule_hint": "Indica l'hora de fi de la cocció programada. L'hora d'inici es calcularà automàticament."
 }

@@ -21,6 +21,8 @@ const STYLE = `
     --oc-accent: var(--primary-color, #ff7043);
     --oc-green: #4caf50;
     --oc-blue: #1e88e5;
+    --oc-brand: #ea580c;
+    --oc-brand-grad: linear-gradient(135deg, #fb923c, #ea580c 55%, #9a3412);
     --oc-amber: #ff9800;
     --oc-red: #ff5722;
     --oc-muted: var(--secondary-text-color, #727272);
@@ -31,6 +33,7 @@ const STYLE = `
     --oc-transition: 0.2s ease;
   }
   .oven-card {
+    position: relative;
     background: var(--ha-card-background, var(--card-background-color, #fff));
     border-radius: var(--oc-radius);
     padding: 18px;
@@ -49,13 +52,25 @@ const STYLE = `
   .header-left {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
   }
-  .header-left ha-icon {
-    --mdc-icon-size: 28px;
-    color: var(--oc-accent);
-    flex-shrink: 0;
+  .brand-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+    color: #fff;
+    background: var(--oc-brand-grad);
+    box-shadow: 0 6px 16px rgba(234, 88, 12, 0.34);
+    box-shadow: 0 6px 16px color-mix(in srgb, #ea580c 34%, transparent);
+  }
+  .brand-icon ha-icon {
+    --mdc-icon-size: 24px;
+    pointer-events: none;
   }
   .header-right {
     display: flex;
@@ -111,9 +126,9 @@ const STYLE = `
   .clock-sync ha-icon { --mdc-icon-size: 18px; pointer-events: none; }
   .clock-sync:disabled { opacity: 0.4; cursor: default; }
   .title {
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 700;
-    letter-spacing: 0.4px;
+    letter-spacing: 0.2px;
     color: var(--oc-text);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -952,6 +967,173 @@ const STYLE = `
     white-space: nowrap;
   }
   .stop-confirm-editor .active-edit-actions { margin-top: 0; }
+  .edit-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    border-radius: var(--oc-radius);
+    overflow: hidden;
+  }
+  .edit-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.42);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    cursor: pointer;
+  }
+  .edit-dialog {
+    position: relative;
+    width: 100%;
+    max-width: 360px;
+    max-height: 100%;
+    overflow: auto;
+    padding: 16px;
+    border-radius: 20px;
+    background: var(--oc-input-bg);
+    border: 1px solid var(--oc-border);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+    outline: none;
+    box-sizing: border-box;
+  }
+  .edit-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .edit-title-wrap {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+  }
+  .edit-title-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    color: #fff;
+    background: var(--oc-brand-grad);
+    box-shadow: 0 4px 12px rgba(234, 88, 12, 0.3);
+  }
+  .edit-title-icon ha-icon { --mdc-icon-size: 19px; pointer-events: none; }
+  .edit-title {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--oc-text);
+  }
+  .edit-hint {
+    margin-top: 2px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--oc-muted);
+  }
+  .edit-close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--oc-muted);
+    cursor: pointer;
+  }
+  .edit-close:hover {
+    background: color-mix(in srgb, var(--oc-muted) 12%, transparent);
+    color: var(--oc-text);
+  }
+  .edit-close ha-icon { --mdc-icon-size: 16px; pointer-events: none; }
+  .edit-body { margin-top: 14px; }
+  .edit-dialog .field .control-head { display: none; }
+  .edit-dialog .stepper-box,
+  .edit-dialog .time-part,
+  .edit-dialog .schedule-time-part {
+    background: color-mix(in srgb, var(--oc-text) 4%, transparent);
+  }
+  .edit-dialog .schedule-editor {
+    background: color-mix(in srgb, var(--oc-text) 4%, transparent);
+    border-color: var(--oc-border);
+  }
+  .edit-dialog .step-btn,
+  .edit-dialog .time-step-btn,
+  .edit-dialog .schedule-arrow {
+    color: var(--oc-brand);
+  }
+  .edit-dialog .step-btn:hover,
+  .edit-dialog .time-step-btn:not(:disabled):hover,
+  .edit-dialog .schedule-arrow:hover {
+    background: color-mix(in srgb, var(--oc-brand) 10%, transparent);
+  }
+  .edit-dialog .step-btn:active,
+  .edit-dialog .time-step-btn:not(:disabled):active,
+  .edit-dialog .schedule-arrow:active {
+    background: color-mix(in srgb, var(--oc-brand) 20%, transparent);
+  }
+  .edit-dialog .time-part:focus-within,
+  .edit-dialog .stepper-box:focus-within,
+  .edit-dialog .schedule-time-part:focus-within {
+    border-color: var(--oc-brand);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--oc-brand) 20%, transparent);
+  }
+  .edit-dialog .oven-schedule-editor { margin-top: 0; }
+  .edit-dialog .active-edit-actions { margin-top: 14px; }
+  .edit-dialog .edit-dialog-actions { gap: 8px; }
+  .edit-dialog .oven-schedule-buttons { gap: 8px; }
+  .edit-dialog .reset-btn {
+    flex: 1;
+    min-height: 40px;
+    margin-top: 0;
+    padding: 10px 12px;
+    border: none;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--oc-muted) 12%, transparent);
+    color: var(--oc-text);
+    box-shadow: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0;
+    text-align: center;
+    cursor: pointer;
+  }
+  .edit-dialog .reset-btn ha-icon {
+    --mdc-icon-size: 18px;
+    pointer-events: none;
+    color: inherit;
+  }
+  .edit-dialog .reset-btn:active { transform: scale(0.97); }
+  .edit-dialog .active-edit-confirm {
+    background: color-mix(in srgb, var(--oc-green) 14%, transparent);
+    color: var(--oc-green);
+  }
+  .edit-dialog .active-edit-confirm:hover {
+    background: var(--oc-green);
+    color: #fff;
+  }
+  .edit-dialog .active-edit-cancel {
+    background: color-mix(in srgb, var(--oc-red) 12%, transparent);
+    color: var(--oc-red);
+  }
+  .edit-dialog .active-edit-cancel:hover {
+    background: var(--oc-red);
+    color: #fff;
+  }
   .cavity.is-active .btn-stop:not(:disabled) {
     background: var(--oc-red);
     color: #fff;
@@ -1490,7 +1672,7 @@ class OvenCard extends HTMLElement {
       : "";
     return `<div class="header">
       <div class="header-left">
-        <ha-icon icon="mdi:stove"></ha-icon>
+        <div class="brand-icon" aria-hidden="true"><ha-icon icon="mdi:stove"></ha-icon></div>
         <span class="title">${esc(title)}</span>
       </div>
       <div class="header-right">
@@ -1521,6 +1703,7 @@ class OvenCard extends HTMLElement {
     }
 
     this._lastSignature = this._signature();
+    this._pendingEditOverlays = [];
     const config = this._config || {};
     const title = String(config.title || config.name || t(hass, "title_default"));
     const { cavities, shared } = this._resolveState();
@@ -1558,13 +1741,56 @@ class OvenCard extends HTMLElement {
     const cavitiesHTML = visibleCavities
       .map((cavity) => this._cavityHTML(cavity, shared))
       .join("");
+    const editOverlaysHTML = this._pendingEditOverlays.join("");
+    this._pendingEditOverlays = [];
 
     root.innerHTML = `<style>${STYLE}</style>
       <div class="oven-card">
         ${headerHTML}
         ${sharedHTML}
         ${cavitiesHTML ? `<div class="cavities">${cavitiesHTML}</div>` : ""}
+        ${editOverlaysHTML}
       </div>`;
+  }
+
+  _focusEditDialog() {
+    const dialog = this.shadowRoot.querySelector(".edit-dialog");
+    if (dialog && typeof dialog.focus === "function") {
+      try {
+        dialog.focus({ preventScroll: true });
+      } catch (err) {
+        dialog.focus();
+      }
+    }
+  }
+
+  _editDialogHTML({
+    draftKey,
+    icon,
+    title,
+    hint,
+    bodyHTML,
+    footerHTML = "",
+    cancelAction,
+  }) {
+    const L = (key) => t(this._hass, key);
+    return `<div class="edit-layer">
+      <div class="edit-backdrop" data-action="${esc(cancelAction)}" data-draft-key="${esc(draftKey)}"></div>
+      <div class="edit-dialog" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1">
+        <div class="edit-head">
+          <div class="edit-title-wrap">
+            <span class="edit-title-icon"><ha-icon icon="${esc(icon)}"></ha-icon></span>
+            <div>
+              <div class="edit-title">${esc(title)}</div>
+              <div class="edit-hint">${esc(hint)}</div>
+            </div>
+          </div>
+          <button type="button" class="edit-close" data-action="${esc(cancelAction)}" data-draft-key="${esc(draftKey)}" title="${esc(L("edit_close"))}" aria-label="${esc(L("edit_close"))}"><ha-icon icon="mdi:close"></ha-icon></button>
+        </div>
+        <div class="edit-body">${bodyHTML}</div>
+        ${footerHTML}
+      </div>
+    </div>`;
   }
 
   _sharedHTML(shared, options = {}) {
@@ -1906,7 +2132,7 @@ class OvenCard extends HTMLElement {
     if (stopConfirmEntry && !stopConfirmOpen) {
       this._clearStopConfirm(draftKey);
     }
-    const controlsLocked = timerActive || schedulePending;
+    const controlsLocked = timerActive;
     const canSchedule =
       useSharedDraft &&
       !!(sharedDraft && sharedDraft.timer) &&
@@ -2174,7 +2400,7 @@ class OvenCard extends HTMLElement {
     const hasControls = hasMode || hasSetpoint || hasCookTime || hasStart || hasStop;
 
     let controlsHTML = "";
-    let ovenScheduleEditorHTML = "";
+    let overlayHTML = "";
     if (hasControls) {
       const modeHTML = hasMode
         ? this._buildSelect(ents.oven_mode, "oven_mode", L("mode"), {
@@ -2200,28 +2426,13 @@ class OvenCard extends HTMLElement {
       if (showSetpoint) {
         const helperEntity = useSharedDraft ? sharedDraft.temperature : "";
         let spOptions;
-        let tempEditActions = "";
         if (!useDraft) {
           if (active) {
-            const tempEditPill = tempEditing
-              ? ""
-              : `<button type="button" class="timer-toggle edit-toggle" data-action="edit-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}" title="${esc(L("edit"))}" aria-label="${esc(`${L("setpoint")} ${L("edit")}`)}"><ha-icon icon="mdi:thermometer"></ha-icon><span class="timer-toggle-label">${esc(L("edit"))}</span></button>`;
+            const tempEditPill = `<button type="button" class="timer-toggle edit-toggle" data-action="edit-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}" title="${esc(L("edit"))}" aria-label="${esc(`${L("setpoint")} ${L("edit")}`)}"><ha-icon icon="mdi:thermometer"></ha-icon><span class="timer-toggle-label">${esc(L("edit"))}</span></button>`;
             spOptions = {
-              locked: controlsLocked || !tempEditing,
-              activeEditKey: tempEditing ? draftKey : "",
+              locked: true,
               headerAction: tempEditPill,
             };
-            if (tempEditing) {
-              spOptions.displayValue =
-                editTempUI.value !== null && editTempUI.value !== undefined
-                  ? editTempUI.value
-                  : "";
-              tempEditActions = `<div class="active-edit-actions">
-                <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}"><ha-icon icon="mdi:check"></ha-icon><span>${esc(L("schedule_confirm"))}</span></button>
-                <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
-              </div>`;
-              spOptions.footerHTML = tempEditActions;
-            }
           } else {
             spOptions = {};
           }
@@ -2248,6 +2459,36 @@ class OvenCard extends HTMLElement {
             spOptions
           )
         );
+        if (active && tempEditing && ents.oven_setpoint) {
+          const pendingTemp =
+            editTempUI.value !== null && editTempUI.value !== undefined
+              ? editTempUI.value
+              : "";
+          const tempDialogField = this._stepperHTML(
+            ents.oven_setpoint,
+            "oven_setpoint",
+            L("setpoint"),
+            setpointUnit,
+            {
+              locked: false,
+              activeEditKey: draftKey,
+              displayValue: pendingTemp,
+            }
+          );
+          const tempFooter = `<div class="active-edit-actions edit-dialog-actions">
+            <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}"><ha-icon icon="mdi:check"></ha-icon><span>${esc(L("schedule_confirm"))}</span></button>
+            <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-active-temp" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.oven_setpoint)}"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
+          </div>`;
+          overlayHTML = this._editDialogHTML({
+            draftKey,
+            icon: "mdi:thermometer",
+            title: L("edit_temperature_title"),
+            hint: L("edit_temperature_hint"),
+            bodyHTML: tempDialogField,
+            footerHTML: tempFooter,
+            cancelAction: "cancel-active-temp",
+          });
+        }
       }
       if (showCookTime) {
         const helperEntity = useSharedDraft ? sharedDraft.time : "";
@@ -2285,18 +2526,7 @@ class OvenCard extends HTMLElement {
         </button>`;
         let timeHours = "";
         let timeMinutes = "";
-        let timeEditActions = "";
-        if (active && timeEditing) {
-          const pending = editTimeUI.value;
-          if (pending !== null && pending !== undefined && Number.isFinite(Number(pending))) {
-            const clamped = Math.max(
-              0,
-              Math.min(INDEFINITE_MINUTES, Math.round(Number(pending)))
-            );
-            timeHours = String(Math.floor(clamped / 60));
-            timeMinutes = String(clamped % 60);
-          }
-        } else if (indefinite || noSelection) {
+        if (indefinite || noSelection) {
           timeHours = "0";
           timeMinutes = "0";
         } else {
@@ -2317,32 +2547,56 @@ class OvenCard extends HTMLElement {
         }
         let timeHeaderAction = timerAction;
         if (active) {
-          const timeEditPill = timeEditing
-            ? ""
-            : `<button type="button" class="timer-toggle edit-toggle" data-action="edit-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}" data-finish-entity="${esc(ents.finish_time || "")}" title="${esc(L("edit"))}" aria-label="${esc(`${L("cook_time")} ${L("edit")}`)}"><ha-icon icon="mdi:timer-outline"></ha-icon><span class="timer-toggle-label">${esc(L("edit"))}</span></button>`;
+          const timeEditPill = `<button type="button" class="timer-toggle edit-toggle" data-action="edit-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}" data-finish-entity="${esc(ents.finish_time || "")}" title="${esc(L("edit"))}" aria-label="${esc(`${L("cook_time")} ${L("edit")}`)}"><ha-icon icon="mdi:timer-outline"></ha-icon><span class="timer-toggle-label">${esc(L("edit"))}</span></button>`;
           timeHeaderAction = `<div class="control-head-actions">${timerAction}${timeEditPill}</div>`;
-          if (timeEditing) {
-            timeEditActions = `<div class="active-edit-actions">
-              <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}"><ha-icon icon="mdi:check"></ha-icon><span>${esc(L("schedule_confirm"))}</span></button>
-              <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
-            </div>`;
-          }
         }
         const timeOptions = {
-          locked: active
-            ? controlsLocked || !timeEditing
-            : controlsLocked || indefinite || noSelection,
-          activeEditKey: active && timeEditing ? draftKey : "",
+          locked: active ? true : controlsLocked || indefinite || noSelection,
           draftKey: useDraft ? draftKey : null,
           helperEntity,
           hoursValue: timeHours,
           minutesValue: timeMinutes,
           headerAction: timeHeaderAction,
-          footerHTML: timeEditActions,
         };
         steppers.push(
           this._timeStepperHTML(ents.cook_time, L("cook_time"), timeOptions)
         );
+        if (active && timeEditing && ents.cook_time) {
+          const pending = editTimeUI.value;
+          let dialogHours = "";
+          let dialogMinutes = "";
+          if (pending !== null && pending !== undefined && Number.isFinite(Number(pending))) {
+            const clamped = Math.max(
+              0,
+              Math.min(INDEFINITE_MINUTES, Math.round(Number(pending)))
+            );
+            dialogHours = String(Math.floor(clamped / 60));
+            dialogMinutes = String(clamped % 60);
+          }
+          const timeDialogField = this._timeStepperHTML(
+            ents.cook_time,
+            L("cook_time"),
+            {
+              locked: false,
+              activeEditKey: draftKey,
+              hoursValue: dialogHours,
+              minutesValue: dialogMinutes,
+            }
+          );
+          const timeFooter = `<div class="active-edit-actions edit-dialog-actions">
+            <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}"><ha-icon icon="mdi:check"></ha-icon><span>${esc(L("schedule_confirm"))}</span></button>
+            <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-active-time" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.cook_time)}"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
+          </div>`;
+          overlayHTML = this._editDialogHTML({
+            draftKey,
+            icon: "mdi:timer-outline",
+            title: L("edit_time_title"),
+            hint: L("edit_time_hint"),
+            bodyHTML: timeDialogField,
+            footerHTML: timeFooter,
+            cancelAction: "cancel-active-time",
+          });
+        }
       }
       const actions = [];
       const helperAttrs = useSharedDraft
@@ -2355,7 +2609,6 @@ class OvenCard extends HTMLElement {
           active ||
           scheduled ||
           noSelection ||
-          schedulePending ||
           draftModeStartBlocked;
         const startTitle = draftModeStartBlocked
           ? ` title="${esc(L("start_mode_not_supported"))}"`
@@ -2366,24 +2619,15 @@ class OvenCard extends HTMLElement {
         </button>`);
       }
       if (sharedDraft && sharedDraft.timer) {
-        const scheduleDisabled = timerActive || (!schedulePending && !canSchedule);
-        const scheduleAction = schedulePending
-          ? "confirm-schedule"
-          : "schedule-finish";
-        const scheduleLabel = schedulePending
-          ? L("schedule_confirm")
-          : L("schedule_finish");
-        const scheduleIcon = schedulePending
-          ? "mdi:check"
-          : "mdi:calendar-clock";
-        actions.push(`<button type="button" class="btn-action btn-schedule${schedulePending ? " is-pending" : ""}" data-action="${scheduleAction}" data-draft-key="${esc(draftKey)}" data-timer="${esc(timerId)}" data-helper-time="${esc(useSharedDraft ? sharedDraft.time : "")}" data-cook-minutes="${esc(draft && typeof draft.cookTime === "number" ? draft.cookTime : "")}" ${scheduleDisabled ? "disabled" : ""}>
-          <ha-icon icon="${scheduleIcon}"></ha-icon>
-          <span>${esc(scheduleLabel)}</span>
+        const scheduleDisabled = timerActive || !canSchedule;
+        actions.push(`<button type="button" class="btn-action btn-schedule" data-action="schedule-finish" data-draft-key="${esc(draftKey)}" data-timer="${esc(timerId)}" data-helper-time="${esc(useSharedDraft ? sharedDraft.time : "")}" data-cook-minutes="${esc(draft && typeof draft.cookTime === "number" ? draft.cookTime : "")}" ${scheduleDisabled ? "disabled" : ""}>
+          <ha-icon icon="mdi:calendar-clock"></ha-icon>
+          <span>${esc(L("schedule_finish"))}</span>
         </button>`);
       }
       if (hasStop) {
         const draftCancel =
-          useDraft && hasDraftMode && !timerActive && !schedulePending;
+          useDraft && hasDraftMode && !timerActive;
         if (draftCancel) {
           actions.push(`<button type="button" class="btn-action btn-stop btn-cancel-draft" data-action="cancel-draft" data-draft-key="${esc(draftKey)}"${helperAttrs}>
             <ha-icon icon="mdi:close"></ha-icon>
@@ -2392,15 +2636,12 @@ class OvenCard extends HTMLElement {
         } else {
           const stopState = hass.states[ents.stop];
           const stopDisabled =
-            !stopState ||
-            !(occupied || schedulePending) ||
-            editInProgress ||
-            stopConfirmOpen;
-          const stopLabel = schedulePending || scheduled ? L("cancel") : L("stop");
-          const stopIcon = schedulePending || scheduled ? "mdi:close" : "mdi:stop";
+            !stopState || !occupied || editInProgress || stopConfirmOpen;
+          const stopLabel = scheduled ? L("cancel") : L("stop");
+          const stopIcon = scheduled ? "mdi:close" : "mdi:stop";
           let cancelAttrs;
-          if (timerActive || schedulePending) {
-            cancelAttrs = ` data-action="cancel-schedule" data-timer-active="${timerActive ? "true" : "false"}" data-timer="${esc(timerId)}" data-draft-key="${esc(draftKey)}"${helperAttrs}`;
+          if (timerActive) {
+            cancelAttrs = ` data-action="cancel-schedule" data-timer-active="true" data-timer="${esc(timerId)}" data-draft-key="${esc(draftKey)}"${helperAttrs}`;
           } else if (active) {
             cancelAttrs = ` data-action="stop-request" data-draft-key="${esc(draftKey)}" data-entity="${esc(ents.stop)}"`;
           } else {
@@ -2430,30 +2671,45 @@ class OvenCard extends HTMLElement {
         scheduleHours = String(Math.max(0, Math.min(23, h || 0)));
         scheduleMinutes = String(Math.max(0, Math.min(59, m || 0)));
       }
-      const scheduleRowHTML =
-        schedulePending && scheduleUI
-          ? `<div class="schedule-editor" data-draft-key="${esc(draftKey)}">
-              <span class="schedule-label">${esc(L("schedule_finish_at"))}</span>
-              <div class="schedule-time-controls">
-                <div class="schedule-time-part">
-                  <input type="number" class="schedule-time-input" data-part="hours" min="0" max="23" step="1" value="${esc(scheduleHours)}" aria-label="${esc(L("schedule_finish_at"))} (${esc(L("hours_short"))})">
-                  <div class="schedule-time-arrows">
-                    <button type="button" class="schedule-arrow" data-action="schedule-time-step" data-part="hours" data-dir="1" aria-label="${esc(L("schedule_finish_at"))} ${esc(L("hours_short"))} +"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
-                    <button type="button" class="schedule-arrow" data-action="schedule-time-step" data-part="hours" data-dir="-1" aria-label="${esc(L("schedule_finish_at"))} ${esc(L("hours_short"))} −"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
-                  </div>
-                  <span class="schedule-time-unit">${esc(L("hours_short"))}</span>
-                </div>
-                <div class="schedule-time-part">
-                  <input type="number" class="schedule-time-input" data-part="minutes" min="0" max="59" step="1" value="${esc(scheduleMinutes)}" aria-label="${esc(L("schedule_finish_at"))} (${esc(L("minutes_short"))})">
-                  <div class="schedule-time-arrows">
-                    <button type="button" class="schedule-arrow" data-action="schedule-time-step" data-part="minutes" data-dir="1" aria-label="${esc(L("schedule_finish_at"))} ${esc(L("minutes_short"))} +"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
-                    <button type="button" class="schedule-arrow" data-action="schedule-time-step" data-part="minutes" data-dir="-1" aria-label="${esc(L("schedule_finish_at"))} ${esc(L("minutes_short"))} −"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
-                  </div>
-                  <span class="schedule-time-unit">${esc(L("minutes_short"))}</span>
-                </div>
+      if (schedulePending && scheduleUI) {
+        const scheduleEditorHTML = `<div class="schedule-editor" data-draft-key="${esc(draftKey)}">
+          <span class="schedule-label">${esc(L("schedule_finish_at"))}</span>
+          <div class="schedule-time-controls">
+            <div class="schedule-time-part">
+              <input type="number" class="schedule-time-input" data-part="hours" min="0" max="23" step="1" value="${esc(scheduleHours)}" aria-label="${esc(L("schedule_finish_at"))} (${esc(L("hours_short"))})">
+              <div class="schedule-time-arrows">
+                <button type="button" class="schedule-arrow" data-action="schedule-time-step" data-part="hours" data-dir="1" aria-label="${esc(L("schedule_finish_at"))} ${esc(L("hours_short"))} +"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+                <button type="button" class="schedule-arrow" data-action="schedule-time-step" data-part="hours" data-dir="-1" aria-label="${esc(L("schedule_finish_at"))} ${esc(L("hours_short"))} −"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
               </div>
-            </div>`
+              <span class="schedule-time-unit">${esc(L("hours_short"))}</span>
+            </div>
+            <div class="schedule-time-part">
+              <input type="number" class="schedule-time-input" data-part="minutes" min="0" max="59" step="1" value="${esc(scheduleMinutes)}" aria-label="${esc(L("schedule_finish_at"))} (${esc(L("minutes_short"))})">
+              <div class="schedule-time-arrows">
+                <button type="button" class="schedule-arrow" data-action="schedule-time-step" data-part="minutes" data-dir="1" aria-label="${esc(L("schedule_finish_at"))} ${esc(L("minutes_short"))} +"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+                <button type="button" class="schedule-arrow" data-action="schedule-time-step" data-part="minutes" data-dir="-1" aria-label="${esc(L("schedule_finish_at"))} ${esc(L("minutes_short"))} −"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+              </div>
+              <span class="schedule-time-unit">${esc(L("minutes_short"))}</span>
+            </div>
+          </div>
+        </div>`;
+        const scheduleDialogError = scheduleUI.error
+          ? `<div class="control-error schedule-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(scheduleUI.error))}</span></div>`
           : "";
+        const scheduleFooter = `<div class="active-edit-actions edit-dialog-actions">
+          <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-schedule" data-draft-key="${esc(draftKey)}" data-timer="${esc(timerId)}" data-helper-time="${esc(useSharedDraft ? sharedDraft.time : "")}"><ha-icon icon="mdi:check"></ha-icon><span>${esc(L("schedule_confirm"))}</span></button>
+          <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-schedule" data-draft-key="${esc(draftKey)}" data-timer-active="false" data-timer="${esc(timerId)}"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
+        </div>`;
+        overlayHTML = this._editDialogHTML({
+          draftKey,
+          icon: "mdi:calendar-clock",
+          title: L("schedule_finish"),
+          hint: L("schedule_finish_hint"),
+          bodyHTML: scheduleEditorHTML + scheduleDialogError,
+          footerHTML: scheduleFooter,
+          cancelAction: "cancel-schedule",
+        });
+      }
       if (scheduledByOven && ovenScheduleUI) {
         const splitTime = (value) => {
           const text = String(value || "");
@@ -2466,7 +2722,7 @@ class OvenCard extends HTMLElement {
         };
         const [finishH, finishM] = splitTime(ovenScheduleUI.finish);
         const label = L("schedule_finish_at");
-        ovenScheduleEditorHTML = `<div class="schedule-editor oven-schedule-editor" data-draft-key="${esc(draftKey)}" data-schedule-helper="${esc(scheduleHelperId)}">
+        const scheduleEditorHTML = `<div class="schedule-editor oven-schedule-editor" data-draft-key="${esc(draftKey)}" data-schedule-helper="${esc(scheduleHelperId)}">
           <span class="schedule-label">${esc(label)}</span>
           <div class="schedule-time-controls">
             <div class="schedule-time-part">
@@ -2491,6 +2747,14 @@ class OvenCard extends HTMLElement {
             <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-oven-schedule"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
           </div>
         </div>`;
+        overlayHTML = this._editDialogHTML({
+          draftKey,
+          icon: "mdi:calendar-clock",
+          title: L("edit_schedule_title"),
+          hint: L("edit_schedule_hint"),
+          bodyHTML: scheduleEditorHTML,
+          cancelAction: "cancel-oven-schedule",
+        });
       }
       const stopConfirmHTML =
         stopConfirmOpen && stopConfirmEntry
@@ -2506,8 +2770,6 @@ class OvenCard extends HTMLElement {
               </div>
             </div>`
           : "";
-      const scheduleErrorKey =
-        scheduleUI && scheduleUI.error ? scheduleUI.error : null;
       const modeHintHTML =
         useDraft && hasDraftMode && draftModeStartBlocked
           ? `<div class="control-hint"><ha-icon icon="mdi:information-outline"></ha-icon><span>${esc(L("start_mode_not_supported"))}</span></div>`
@@ -2518,10 +2780,13 @@ class OvenCard extends HTMLElement {
         ${actions.length ? `<div class="actions">${actions.join("")}</div>` : ""}
         ${stopConfirmHTML}
         ${modeHintHTML}
-        ${scheduleRowHTML}
         ${startErrorKey ? `<div class="control-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(startErrorKey))}</span></div>` : ""}
-        ${scheduleErrorKey ? `<div class="control-error schedule-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(scheduleErrorKey))}</span></div>` : ""}
       </div>`;
+    }
+
+    if (overlayHTML) {
+      this._pendingEditOverlays = this._pendingEditOverlays || [];
+      this._pendingEditOverlays.push(overlayHTML);
     }
 
     return `<section class="cavity status-${statusKey}${occupied ? " is-active" : ""}">
@@ -2547,7 +2812,6 @@ class OvenCard extends HTMLElement {
         <div class="facts">${facts.join("")}</div>
       </div>
       ${chips.length ? `<div class="chips">${chips.join("")}</div>` : ""}
-      ${ovenScheduleEditorHTML}
       ${controlsHTML}
     </section>`;
   }
@@ -3741,6 +4005,7 @@ class OvenCard extends HTMLElement {
     this._startError = null;
     this._lastSignature = null;
     this._render();
+    this._focusEditDialog();
   }
 
   _readOvenScheduleEditor(editor, normalize = true) {
@@ -3951,6 +4216,7 @@ class OvenCard extends HTMLElement {
     this._startError = null;
     this._lastSignature = null;
     this._render();
+    this._focusEditDialog();
   }
 
   _readScheduleEditorTime(editor, draftKey) {
@@ -4021,9 +4287,11 @@ class OvenCard extends HTMLElement {
     if (!draftKey || !timerId) return;
     const ui = this._scheduleUI.get(draftKey);
     if (!ui) return;
-    const controls =
-      typeof button.closest === "function" ? button.closest(".controls") : null;
-    const editor = controls ? controls.querySelector(".schedule-editor") : null;
+    const container =
+      typeof button.closest === "function"
+        ? button.closest(".edit-dialog, .controls")
+        : null;
+    const editor = container ? container.querySelector(".schedule-editor") : null;
     const value = editor
       ? this._readScheduleEditorTime(editor, draftKey)
       : String(ui.time || "").trim();
@@ -4087,7 +4355,7 @@ class OvenCard extends HTMLElement {
     }
     this._scheduleUI.delete(draftKey);
     this._lastSignature = null;
-    // The timer entity update re-renders the card as scheduled.
+    this._render();
   }
 
   _cancelDraft(button) {
@@ -4218,6 +4486,7 @@ class OvenCard extends HTMLElement {
     this._startError = null;
     this._lastSignature = null;
     this._render();
+    this._focusEditDialog();
   }
 
   _cancelActiveTempEdit(button) {
@@ -4320,6 +4589,7 @@ class OvenCard extends HTMLElement {
     this._startError = null;
     this._lastSignature = null;
     this._render();
+    this._focusEditDialog();
   }
 
   _cancelActiveTimeEdit(button) {
@@ -4872,6 +5142,24 @@ class OvenCard extends HTMLElement {
 
   _onKeydown(e) {
     const target = e.target;
+    if (e.key === "Escape") {
+      const maps = [
+        this._editTempUI,
+        this._editTimeUI,
+        this._ovenScheduleUI,
+        this._scheduleUI,
+      ];
+      for (const map of maps) {
+        if (!map || !map.size) continue;
+        const draftKey = map.keys().next().value;
+        map.delete(draftKey);
+        e.preventDefault();
+        this._startError = null;
+        this._lastSignature = null;
+        this._render();
+        return;
+      }
+    }
     if (
       e.key === "Enter" &&
       target &&

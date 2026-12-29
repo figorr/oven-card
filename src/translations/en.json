@@ -159,6 +159,7 @@
   "editor_draft_timer": "Timer helper (timer)",
   "editor_draft_schedule_finish": "Scheduled finish helper (input_text)",
   "schedule_finish": "Schedule finish",
+  "schedule_finish_hint": "Choose the finish time. The cook will start automatically so it finishes at that time.",
   "schedule_finish_at": "Finish at",
   "schedule_error_past": "Finish time must be in the future.",
   "schedule_error_too_soon": "Finish time does not leave enough time for cooking.",
@@ -192,5 +193,12 @@
   "power_off": "Power off",
   "entity_power": "Power",
   "power": "Power",
-  "edit": "Edit"
+  "edit": "Edit",
+  "edit_close": "Close",
+  "edit_temperature_title": "Edit temperature",
+  "edit_temperature_hint": "Adjust the target temperature. The change is sent to the oven when you confirm.",
+  "edit_time_title": "Edit cook time",
+  "edit_time_hint": "Adjust the cook time; the remaining time is pre-filled. The change is sent to the oven when you confirm.",
+  "edit_schedule_title": "Edit finish time",
+  "edit_schedule_hint": "Set the finish time for the scheduled cook. The start time is calculated automatically."
 }
