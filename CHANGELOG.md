@@ -1,3 +1,10 @@
+# [1.15.0](https://github.com/figorr/oven-card/compare/v1.14.2...v1.15.0) (2026-12-29)
+
+
+### Features
+
+* add modal edit dialogs and refresh card header design ([69af845](https://github.com/figorr/oven-card/commit/69af845a0c45504edcbab4f772838fae885e11ef))
+
 ## [1.14.2](https://github.com/figorr/oven-card/compare/v1.14.1...v1.14.2) (2026-12-25)
 
 
