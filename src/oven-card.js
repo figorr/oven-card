@@ -125,11 +125,26 @@ const STYLE = `
   .clock-sync:active { transform: scale(0.94); }
   .clock-sync ha-icon { --mdc-icon-size: 18px; pointer-events: none; }
   .clock-sync:disabled { opacity: 0.4; cursor: default; }
+  .titles {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
   .title {
     font-size: 17px;
     font-weight: 700;
     letter-spacing: 0.2px;
+    line-height: 1.2;
     color: var(--oc-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .subtitle {
+    margin-top: 1px;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--oc-muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1650,7 +1665,7 @@ class OvenCard extends HTMLElement {
     return parts.join("::");
   }
 
-  _headerHTML(title, shared) {
+  _headerHTML(title, shared, subtitle = "") {
     const hass = this._hass;
     const L = (key, vars) => t(hass, key, vars);
     const syncId = shared && shared.sync_clock;
@@ -1673,7 +1688,10 @@ class OvenCard extends HTMLElement {
     return `<div class="header">
       <div class="header-left">
         <div class="brand-icon" aria-hidden="true"><ha-icon icon="mdi:stove"></ha-icon></div>
-        <span class="title">${esc(title)}</span>
+        <div class="titles">
+          <span class="title">${esc(title)}</span>
+          ${subtitle ? `<span class="subtitle">${esc(subtitle)}</span>` : ""}
+        </div>
       </div>
       <div class="header-right">
         <div class="clock-box${syncBtn ? "" : " no-sync"}" title="${esc(L("clock_tooltip"))}">
@@ -1711,7 +1729,13 @@ class OvenCard extends HTMLElement {
     const hasCavities = cavities.some((c) =>
       Object.values(c.entities).some((id) => !!id)
     );
-    const headerHTML = this._headerHTML(title, shared);
+    const subtitle =
+      cavities.length > 1
+        ? t(hass, "subtitle_dual")
+        : cavities.length === 1
+          ? t(hass, "subtitle_single")
+          : "";
+    const headerHTML = this._headerHTML(title, shared, subtitle);
 
     if (!hasShared && !hasCavities) {
       root.innerHTML = `<style>${STYLE}</style>

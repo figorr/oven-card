@@ -4,6 +4,8 @@
   "upper": "Superior",
   "lower": "Inferior",
   "main": "Principal",
+  "subtitle_single": "1 cavitat",
+  "subtitle_dual": "2 cavitats",
   "no_hass": "Home Assistant no està connectat.",
   "no_entities": "No s'han trobat entitats de LocalThings per al forn.",
   "no_entities_hint": "Comprova que l'electrodomèstic està configurat o indica els prefixos de les cavitats a l'editor visual o al YAML.",

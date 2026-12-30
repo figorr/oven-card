@@ -4,6 +4,8 @@
   "upper": "Superior",
   "lower": "Inferior",
   "main": "Principal",
+  "subtitle_single": "1 cavidad",
+  "subtitle_dual": "2 cavidades",
   "no_hass": "Home Assistant no está conectado.",
   "no_entities": "No se encontraron entidades de LocalThings para el horno.",
   "no_entities_hint": "Comprueba que el electrodoméstico está configurado o indica los prefijos de las cavidades en el editor visual o en el YAML.",

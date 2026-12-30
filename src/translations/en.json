@@ -4,6 +4,8 @@
   "upper": "Upper",
   "lower": "Lower",
   "main": "Main",
+  "subtitle_single": "1 cavity",
+  "subtitle_dual": "2 cavities",
   "no_hass": "Home Assistant is not connected.",
   "no_entities": "No LocalThings oven entities were found.",
   "no_entities_hint": "Check that the appliance is set up, or configure the cavity prefixes in the visual editor or YAML.",
