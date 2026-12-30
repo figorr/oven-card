@@ -1,3 +1,10 @@
+# [1.16.0](https://github.com/figorr/oven-card/compare/v1.15.0...v1.16.0) (2026-12-30)
+
+
+### Features
+
+* show cavity-count subtitle in card header ([2510dc7](https://github.com/figorr/oven-card/commit/2510dc7b0bca4649e2384fe26cfb732c0e3f7854))
+
 # [1.15.0](https://github.com/figorr/oven-card/compare/v1.14.2...v1.15.0) (2026-12-29)
 
 
