@@ -78,21 +78,34 @@ const STYLE = `
     gap: 8px;
     flex-shrink: 0;
   }
-  .clock-box {
-    display: inline-flex;
+  .sync-clock {
+    display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 2px 2px 2px 10px;
-    border-radius: 999px;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: var(--oc-gap);
+    padding: 8px 10px 8px 12px;
+    border-radius: 14px;
     background: var(--oc-surface);
     border: 1px solid var(--oc-border);
   }
-  .clock-box.no-sync { padding-right: 10px; }
-  .clock-text {
+  .sync-clock-info {
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    line-height: 1.05;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .sync-clock-info > ha-icon {
+    --mdc-icon-size: 18px;
+    color: var(--oc-muted);
+    flex: none;
+  }
+  .sync-clock-text {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 7px;
+    min-width: 0;
   }
   .clock-time {
     font-size: 15px;
@@ -102,28 +115,35 @@ const STYLE = `
     color: var(--oc-text);
   }
   .clock-last-sync {
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.2px;
     color: var(--oc-muted);
     white-space: nowrap;
   }
   .clock-sync {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
-    border: none;
-    border-radius: 50%;
-    background: transparent;
+    gap: 6px;
+    flex: none;
+    min-height: 32px;
+    padding: 6px 10px;
+    border: 1px solid color-mix(in srgb, var(--oc-accent) 24%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--oc-accent) 12%, transparent);
     color: var(--oc-accent);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
     cursor: pointer;
-    transition: background var(--oc-transition);
+    transition: background var(--oc-transition), transform 0.08s ease;
   }
-  .clock-sync:hover { background: color-mix(in srgb, var(--oc-accent) 15%, transparent); }
-  .clock-sync:active { transform: scale(0.94); }
-  .clock-sync ha-icon { --mdc-icon-size: 18px; pointer-events: none; }
+  .clock-sync:hover { background: color-mix(in srgb, var(--oc-accent) 22%, transparent); }
+  .clock-sync:active { transform: scale(0.97); }
+  .clock-sync ha-icon { --mdc-icon-size: 16px; pointer-events: none; }
+  .clock-sync span { pointer-events: none; }
   .clock-sync:disabled { opacity: 0.4; cursor: default; }
   .titles {
     display: flex;
@@ -193,17 +213,9 @@ const STYLE = `
     flex-direction: column;
     gap: 8px;
   }
-  .shared-top {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-  }
   .shared-status {
     display: flex;
-    flex: 1;
     flex-wrap: wrap;
-    align-content: flex-start;
-    min-width: 0;
     gap: 5px;
   }
   .shared-controls {
@@ -212,17 +224,6 @@ const STYLE = `
     gap: 8px;
   }
   .shared-color { max-width: 230px; }
-  .shared-clock {
-    display: flex;
-    align-items: flex-start;
-    justify-content: flex-end;
-    align-self: flex-start;
-    flex: none;
-  }
-  .shared-clock .clock-box {
-    align-self: flex-start;
-    margin-top: 0;
-  }
   .cavities {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
@@ -1798,7 +1799,7 @@ class OvenCard extends HTMLElement {
     </div>`;
   }
 
-  _clockSyncHTML(shared) {
+  _syncClockHTML(shared) {
     const hass = this._hass;
     const L = (key, vars) => t(hass, key, vars);
     const syncId = shared && shared.sync_clock;
@@ -1813,16 +1814,20 @@ class OvenCard extends HTMLElement {
       const disabled = !syncObj || syncObj.state === "unavailable";
       syncBtn = `<button type="button" class="clock-sync" data-action="press" data-entity="${esc(syncId)}" title="${esc(titleText)}" aria-label="${esc(titleText)}"${disabled ? " disabled" : ""}>
         <ha-icon icon="mdi:clock-check-outline"></ha-icon>
+        <span>${esc(L("sync_clock"))}</span>
       </button>`;
     }
     const lastSyncHTML = lastSync
       ? `<span class="clock-last-sync">${esc(L("last_sync_short", { time: lastSync }))}</span>`
       : "";
-    return `<div class="clock-box${syncBtn ? "" : " no-sync"}" title="${esc(L("clock_tooltip"))}">
-      <span class="clock-text">
-        <span class="clock-time">${esc(this._formatClockTime(new Date()))}</span>
-        ${lastSyncHTML}
-      </span>
+    return `<div class="sync-clock" title="${esc(L("clock_tooltip"))}">
+      <div class="sync-clock-info">
+        <ha-icon icon="mdi:clock-outline"></ha-icon>
+        <div class="sync-clock-text">
+          <span class="clock-time">${esc(this._formatClockTime(new Date()))}</span>
+          ${lastSyncHTML}
+        </div>
+      </div>
       ${syncBtn}
     </div>`;
   }
@@ -1859,12 +1864,13 @@ class OvenCard extends HTMLElement {
           : "";
     const statusKey = this._aggregateStatusKey(cavities);
     const headerHTML = this._headerHTML(title, subtitle, statusKey);
+    const syncClockHTML = this._syncClockHTML(shared);
 
     if (!hasShared && !hasCavities) {
       root.innerHTML = `<style>${STYLE}</style>
         <div class="oven-card">
           ${headerHTML}
-          ${this._sharedHTML(shared, {})}
+          ${syncClockHTML}
           <div class="empty-state">
             <ha-icon icon="mdi:stove-off"></ha-icon>
             <span>${esc(t(hass, "no_entities"))}</span>
@@ -1895,6 +1901,7 @@ class OvenCard extends HTMLElement {
     root.innerHTML = `<style>${STYLE}</style>
       <div class="oven-card">
         ${headerHTML}
+        ${syncClockHTML}
         ${sharedHTML}
         ${cavitiesHTML ? `<div class="cavities">${cavitiesHTML}</div>` : ""}
         ${editOverlaysHTML}
@@ -1994,13 +2001,9 @@ class OvenCard extends HTMLElement {
     }
 
     const controlsHTML = this._sharedControlsHTML(shared, L, options);
-    const clockHTML = this._clockSyncHTML(shared);
-    if (!chips.length && !controlsHTML && !clockHTML) return "";
+    if (!chips.length && !controlsHTML) return "";
     return `<div class="shared-bar">
-      ${chips.length || clockHTML ? `<div class="shared-top">
-        ${chips.length ? `<div class="shared-status">${chips.join("")}</div>` : `<div class="shared-status"></div>`}
-        ${clockHTML ? `<div class="shared-clock">${clockHTML}</div>` : ""}
-      </div>` : ""}
+      ${chips.length ? `<div class="shared-status">${chips.join("")}</div>` : ""}
       ${controlsHTML}
     </div>`;
   }
