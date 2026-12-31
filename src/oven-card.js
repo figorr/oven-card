@@ -149,6 +149,40 @@ const STYLE = `
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .header-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    padding: 6px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    color: color-mix(in srgb, var(--oc-status) 74%, var(--oc-text));
+    background: color-mix(in srgb, var(--oc-status) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--oc-status) 22%, transparent);
+  }
+  .header-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--oc-status);
+    flex: none;
+  }
+  .header-status.status-ready { --oc-status: var(--oc-accent); }
+  .header-status.status-preheat { --oc-status: var(--oc-amber); }
+  .header-status.status-scheduled { --oc-status: var(--oc-blue); }
+  .header-status.status-cooking { --oc-status: var(--oc-red); }
+  .header-status.status-pause { --oc-status: var(--oc-amber); }
+  .header-status.status-finish { --oc-status: var(--oc-green); }
+  .header-status.status-unavailable,
+  .header-status.status-idle { --oc-status: var(--oc-muted); }
+  .header-status.status-cooking .header-status-dot,
+  .header-status.status-preheat .header-status-dot {
+    animation: oc-pulse 1.6s ease-in-out infinite;
+  }
   .shared-bar {
     background: var(--oc-surface);
     border: 1px solid var(--oc-border);
@@ -159,9 +193,17 @@ const STYLE = `
     flex-direction: column;
     gap: 8px;
   }
+  .shared-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
   .shared-status {
     display: flex;
+    flex: 1;
     flex-wrap: wrap;
+    align-content: flex-start;
+    min-width: 0;
     gap: 5px;
   }
   .shared-controls {
@@ -170,6 +212,17 @@ const STYLE = `
     gap: 8px;
   }
   .shared-color { max-width: 230px; }
+  .shared-clock {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    align-self: flex-start;
+    flex: none;
+  }
+  .shared-clock .clock-box {
+    align-self: flex-start;
+    margin-top: 0;
+  }
   .cavities {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
@@ -218,7 +271,9 @@ const STYLE = `
   }
   @media (prefers-reduced-motion: reduce) {
     .cavity.status-cooking .status-pill ha-icon,
-    .cavity.status-preheat .status-pill ha-icon { animation: none; }
+    .cavity.status-preheat .status-pill ha-icon,
+    .header-status.status-cooking .header-status-dot,
+    .header-status.status-preheat .header-status-dot { animation: none; }
     .gauge .gauge-progress, .progress-fill { transition: none; }
   }
   .cavity-head {
@@ -1665,7 +1720,85 @@ class OvenCard extends HTMLElement {
     return parts.join("::");
   }
 
-  _headerHTML(title, shared, subtitle = "") {
+  _cavityStatusKey(cavity) {
+    const hass = this._hass;
+    if (!hass || !cavity) return "idle";
+    const ents = cavity.entities || {};
+    const val = (key) => {
+      const id = ents[key];
+      const stateObj = id ? hass.states[id] : null;
+      return stateObj ? stateObj.state : null;
+    };
+    const ovenRaw = val("oven_state");
+    const machineRaw = val("machine_state");
+    const cycleRaw = val("cycle_active");
+    const ovenRawLower = String(ovenRaw || "").toLowerCase();
+    const scheduledByOven = ovenRawLower === "end";
+    const timerId = cavity.draft && cavity.draft.timer ? cavity.draft.timer : "";
+    const timerObj = timerId ? hass.states[timerId] : null;
+    const timerState = timerObj ? timerObj.state : "";
+    const timerActive =
+      !!timerId && (timerState === "active" || timerState === "paused");
+    const scheduled = scheduledByOven || timerActive;
+    const running =
+      !scheduled &&
+      (ovenRawLower === "preheat" ||
+        ovenRawLower === "cooking" ||
+        machineRaw === "active" ||
+        cycleRaw === "on");
+    const paused = !scheduled && !running && machineRaw === "pause";
+    const knownStates = [machineRaw, ovenRaw, cycleRaw].filter((v) => v !== null);
+    const allUnavailable =
+      knownStates.length > 0 &&
+      knownStates.every((v) => v === "unavailable" || v === "unknown");
+    if (allUnavailable) return "unavailable";
+    if (scheduled) return "scheduled";
+    if (paused) return "pause";
+    if (ovenRawLower === "preheat") return "preheat";
+    if (running) return "cooking";
+    if (ovenRawLower === "finish") return "finish";
+    if (ovenRawLower === "ready") return "ready";
+    return "idle";
+  }
+
+  _aggregateStatusKey(cavities) {
+    if (!Array.isArray(cavities) || !cavities.length) return "";
+    const keys = cavities.map((cavity) => this._cavityStatusKey(cavity));
+    const valid = keys.filter((key) => key !== "unavailable");
+    if (!valid.length) return "unavailable";
+    const priority = [
+      "cooking",
+      "preheat",
+      "pause",
+      "scheduled",
+      "finish",
+      "ready",
+      "idle",
+    ];
+    return priority.find((key) => valid.includes(key)) || valid[0];
+  }
+
+  _headerHTML(title, subtitle = "", statusKey = "") {
+    const hass = this._hass;
+    const statusLabel = statusKey ? t(hass, `status_${statusKey}`) : "";
+    const statusHTML = statusKey
+      ? `<span class="header-status status-${esc(statusKey)}" role="status"><span class="header-status-dot"></span>${esc(statusLabel)}</span>`
+      : "";
+    return `<div class="header">
+      <div class="header-left">
+        <div class="brand-icon" aria-hidden="true"><ha-icon icon="mdi:stove"></ha-icon></div>
+        <div class="titles">
+          <span class="title">${esc(title)}</span>
+          ${subtitle ? `<span class="subtitle">${esc(subtitle)}</span>` : ""}
+        </div>
+      </div>
+      <div class="header-right">
+        ${statusHTML}
+      </div>
+    </div>`;
+  }
+
+  _clockSyncHTML(shared) {
     const hass = this._hass;
     const L = (key, vars) => t(hass, key, vars);
     const syncId = shared && shared.sync_clock;
@@ -1685,23 +1818,12 @@ class OvenCard extends HTMLElement {
     const lastSyncHTML = lastSync
       ? `<span class="clock-last-sync">${esc(L("last_sync_short", { time: lastSync }))}</span>`
       : "";
-    return `<div class="header">
-      <div class="header-left">
-        <div class="brand-icon" aria-hidden="true"><ha-icon icon="mdi:stove"></ha-icon></div>
-        <div class="titles">
-          <span class="title">${esc(title)}</span>
-          ${subtitle ? `<span class="subtitle">${esc(subtitle)}</span>` : ""}
-        </div>
-      </div>
-      <div class="header-right">
-        <div class="clock-box${syncBtn ? "" : " no-sync"}" title="${esc(L("clock_tooltip"))}">
-          <span class="clock-text">
-            <span class="clock-time">${esc(this._formatClockTime(new Date()))}</span>
-            ${lastSyncHTML}
-          </span>
-          ${syncBtn}
-        </div>
-      </div>
+    return `<div class="clock-box${syncBtn ? "" : " no-sync"}" title="${esc(L("clock_tooltip"))}">
+      <span class="clock-text">
+        <span class="clock-time">${esc(this._formatClockTime(new Date()))}</span>
+        ${lastSyncHTML}
+      </span>
+      ${syncBtn}
     </div>`;
   }
 
@@ -1735,12 +1857,14 @@ class OvenCard extends HTMLElement {
         : cavities.length === 1
           ? t(hass, "subtitle_single")
           : "";
-    const headerHTML = this._headerHTML(title, shared, subtitle);
+    const statusKey = this._aggregateStatusKey(cavities);
+    const headerHTML = this._headerHTML(title, subtitle, statusKey);
 
     if (!hasShared && !hasCavities) {
       root.innerHTML = `<style>${STYLE}</style>
         <div class="oven-card">
           ${headerHTML}
+          ${this._sharedHTML(shared, {})}
           <div class="empty-state">
             <ha-icon icon="mdi:stove-off"></ha-icon>
             <span>${esc(t(hass, "no_entities"))}</span>
@@ -1870,9 +1994,13 @@ class OvenCard extends HTMLElement {
     }
 
     const controlsHTML = this._sharedControlsHTML(shared, L, options);
-    if (!chips.length && !controlsHTML) return "";
+    const clockHTML = this._clockSyncHTML(shared);
+    if (!chips.length && !controlsHTML && !clockHTML) return "";
     return `<div class="shared-bar">
-      ${chips.length ? `<div class="shared-status">${chips.join("")}</div>` : ""}
+      ${chips.length || clockHTML ? `<div class="shared-top">
+        ${chips.length ? `<div class="shared-status">${chips.join("")}</div>` : `<div class="shared-status"></div>`}
+        ${clockHTML ? `<div class="shared-clock">${clockHTML}</div>` : ""}
+      </div>` : ""}
       ${controlsHTML}
     </div>`;
   }
@@ -2171,19 +2299,7 @@ class OvenCard extends HTMLElement {
       draft.cookTime < INDEFINITE_MINUTES &&
       typeof draft.setpoint === "number";
 
-    const knownStates = [machineRaw, ovenRaw, cycleRaw].filter((v) => v !== null);
-    const allUnavailable =
-      knownStates.length > 0 &&
-      knownStates.every((v) => v === "unavailable" || v === "unknown");
-
-    let statusKey = "idle";
-    if (allUnavailable) statusKey = "unavailable";
-    else if (scheduled) statusKey = "scheduled";
-    else if (paused) statusKey = "pause";
-    else if (ovenRawLower === "preheat") statusKey = "preheat";
-    else if (running) statusKey = "cooking";
-    else if (ovenRawLower === "finish") statusKey = "finish";
-    else if (ovenRawLower === "ready") statusKey = "ready";
+    const statusKey = this._cavityStatusKey(cavity);
 
     const statusIcon = STATUS_ICONS[statusKey] || STATUS_ICONS.idle;
     const statusEntityId = ents.oven_state || ents.machine_state || "";

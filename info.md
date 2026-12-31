@@ -22,7 +22,8 @@ Oven Card is a custom card for Home Assistant that provides a clear, visual inte
 - Timer toggle and status pill on the cook-time field: green "Con tiempo" when the cook time is greater than 0, red "Sin tiempo" for no-timer drafts (including setting the draft time fields to 0 h 0 min, which stores the internal 23:59 sentinel and shows Indefinido) and for active/scheduled cooks where LocalThings reports cook time 0 (including no-timer starts from the oven panel) or the 23:59 sentinel, and neutral grey "Sin tiempo" when nothing will cook; locked informational states stay fully opaque and colour-coded instead of faded, with safe restrictions once cooking has started
 - Optional glance mode: header and shared status chips always visible, only running or scheduled cavities shown; while idle only lamp, sound and ambient light controls remain
 - Running cavities highlighted with a tinted background, coloured edge and pulsing status icon
-- Header clock with sync-clock button and last sync time
+- Header with orange brand tile, cavity-count subtitle and an informative aggregate status pill (single cavity mirrors Principal; dual cavities prioritise Cocinando > Precalentando > En pausa > Programado > Finalizado > Listo > Inactivo, No disponible only when all cavities are unavailable)
+- Compact clock pill with sync-clock button and last sync time at the top-right of the shared section
 - Safety and status indicators: alarm code and food probe
 - Visual editor with cavity configuration, shared entities and per-cavity overrides
 - Automatic entity resolution in Spanish and English, with explicit YAML overrides
