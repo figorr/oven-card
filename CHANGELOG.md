@@ -1,3 +1,10 @@
+# [1.17.0](https://github.com/figorr/oven-card/compare/v1.16.0...v1.17.0) (2026-12-31)
+
+
+### Features
+
+* add aggregate header status pill and shared clock pill ([9fa85a7](https://github.com/figorr/oven-card/commit/9fa85a75f0de6cb4e904b69cf56bac3c76535cbb))
+
 # [1.16.0](https://github.com/figorr/oven-card/compare/v1.15.0...v1.16.0) (2026-12-30)
 
 
