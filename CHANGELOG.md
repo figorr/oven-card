@@ -1,3 +1,10 @@
+# [1.18.0](https://github.com/figorr/oven-card/compare/v1.17.0...v1.18.0) (2026-12-31)
+
+
+### Features
+
+* move clock sync controls to a dedicated full-width section ([36fae99](https://github.com/figorr/oven-card/commit/36fae99162e55c99360daf168c5e956b3203bb82))
+
 # [1.17.0](https://github.com/figorr/oven-card/compare/v1.16.0...v1.17.0) (2026-12-31)
 
 
