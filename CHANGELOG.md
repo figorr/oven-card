@@ -1,3 +1,10 @@
+# [1.19.0](https://github.com/figorr/oven-card/compare/v1.18.0...v1.19.0) (2026-12-31)
+
+
+### Features
+
+* add option to hide the sync-clock section ([0f528ec](https://github.com/figorr/oven-card/commit/0f528ec068a3d750dd881b1f71ec04e509cd7ed6))
+
 # [1.18.0](https://github.com/figorr/oven-card/compare/v1.17.0...v1.18.0) (2026-12-31)
 
 
