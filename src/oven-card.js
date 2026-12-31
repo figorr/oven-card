@@ -1864,7 +1864,8 @@ class OvenCard extends HTMLElement {
           : "";
     const statusKey = this._aggregateStatusKey(cavities);
     const headerHTML = this._headerHTML(title, subtitle, statusKey);
-    const syncClockHTML = this._syncClockHTML(shared);
+    const showSyncClock = config.show_sync_clock !== false;
+    const syncClockHTML = showSyncClock ? this._syncClockHTML(shared) : "";
 
     if (!hasShared && !hasCavities) {
       root.innerHTML = `<style>${STYLE}</style>

@@ -102,6 +102,7 @@
   "editor_shared_entities": "Entidades comunes (avanzado)",
   "editor_shared_entities_hint": "Sensores y controles comunes a todo el horno (puerta, control remoto, lámpara, sonido, reloj...). Déjalos vacíos para detectarlos automáticamente.",
   "editor_show_extras": "Mostrar controles extra",
+  "editor_show_sync_clock": "Mostrar sección de sincronizar reloj",
   "editor_loading": "Cargando…",
   "entity_machine_state": "Estado de la máquina",
   "entity_cycle_active": "En funcionamiento",

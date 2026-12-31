@@ -102,6 +102,7 @@
   "editor_shared_entities": "Entitats comunes (avançat)",
   "editor_shared_entities_hint": "Sensors i controls comuns a tot el forn (porta, control remot, llum, so, rellotge...). Deixa'ls buits per detectar-los automàticament.",
   "editor_show_extras": "Mostrar controls extra",
+  "editor_show_sync_clock": "Mostrar secció de sincronitzar rellotge",
   "editor_loading": "Carregant…",
   "entity_machine_state": "Estat de la màquina",
   "entity_cycle_active": "En funcionament",

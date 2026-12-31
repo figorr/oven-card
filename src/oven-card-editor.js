@@ -334,6 +334,7 @@ class OvenCardEditor extends HTMLElement {
     const slots = this._activeSlots();
     const count = slots.length > 1 ? 2 : 1;
     const showExtras = c.show_extras !== false;
+    const showSyncClock = c.show_sync_clock !== false;
     const glanceMode = c.glance_mode === true;
     const sharedOverrides = c.entities || {};
     const sharedAuto = resolveSharedEntities(
@@ -582,6 +583,10 @@ class OvenCardEditor extends HTMLElement {
           <input type="checkbox" id="show-extras" ${showExtras ? "checked" : ""}>
         </label>
         <label class="toggle-row">
+          <span class="toggle-title">${esc(L("editor_show_sync_clock"))}</span>
+          <input type="checkbox" id="show-sync-clock" ${showSyncClock ? "checked" : ""}>
+        </label>
+        <label class="toggle-row">
           <span class="toggle-title">${esc(L("editor_glance_mode"))}</span>
           <input type="checkbox" id="glance-mode" ${glanceMode ? "checked" : ""}>
         </label>
@@ -642,6 +647,15 @@ class OvenCardEditor extends HTMLElement {
       showExtras.addEventListener("change", () => {
         if (showExtras.checked) this._config.show_extras = true;
         else this._config.show_extras = false;
+        this._dispatch();
+      });
+    }
+
+    const showSyncClock = root.getElementById("show-sync-clock");
+    if (showSyncClock) {
+      showSyncClock.addEventListener("change", () => {
+        if (showSyncClock.checked) this._config.show_sync_clock = true;
+        else this._config.show_sync_clock = false;
         this._dispatch();
       });
     }

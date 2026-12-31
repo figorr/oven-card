@@ -23,7 +23,7 @@ Oven Card is a custom card for Home Assistant that provides a clear, visual inte
 - Optional glance mode: header, sync-clock section and shared status chips always visible, only running or scheduled cavities shown; while idle only lamp, sound and ambient light controls remain
 - Running cavities highlighted with a tinted background, coloured edge and pulsing status icon
 - Header with orange brand tile, cavity-count subtitle and an informative aggregate status pill (single cavity mirrors Principal; dual cavities prioritise Cocinando > Precalentando > En pausa > Programado > Finalizado > Listo > Inactivo, No disponible only when all cavities are unavailable)
-- Full-width sync-clock section before the shared section with time, labelled sync-clock button and last sync time
+- Full-width sync-clock section before the shared section with time, labelled sync-clock button and last sync time; can be hidden per card with `show_sync_clock: false` or the visual editor toggle
 - Safety and status indicators: alarm code and food probe
 - Visual editor with cavity configuration, shared entities and per-cavity overrides
 - Automatic entity resolution in Spanish and English, with explicit YAML overrides

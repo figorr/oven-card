@@ -102,6 +102,7 @@
   "editor_shared_entities": "Shared entities (advanced)",
   "editor_shared_entities_hint": "Sensors and controls that belong to the whole oven (door, remote control, lamp, sound, clock...). Leave empty to detect automatically.",
   "editor_show_extras": "Show extra controls",
+  "editor_show_sync_clock": "Show sync clock section",
   "editor_loading": "Loading…",
   "entity_machine_state": "Machine state",
   "entity_cycle_active": "Running",
