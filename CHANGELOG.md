@@ -1,3 +1,10 @@
+# [1.20.0](https://github.com/figorr/oven-card/compare/v1.19.0...v1.20.0) (2027-01-01)
+
+
+### Features
+
+* show stop confirmation in a modal dialog ([8c7fdaf](https://github.com/figorr/oven-card/commit/8c7fdafb1e97744b7bf328bd12212c21cea725c5))
+
 # [1.19.0](https://github.com/figorr/oven-card/compare/v1.18.0...v1.19.0) (2026-12-31)
 
 
