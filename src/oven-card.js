@@ -669,14 +669,12 @@ const STYLE = `
   .oven-schedule-buttons .active-edit-confirm ha-icon { color: var(--oc-green); }
   .active-edit-actions .active-edit-cancel ha-icon,
   .oven-schedule-buttons .active-edit-cancel ha-icon { color: var(--oc-red); }
-  .oven-schedule-buttons .reset-btn,
-  .stop-confirm-actions .reset-btn {
+  .oven-schedule-buttons .reset-btn {
     background: var(--oc-input-bg);
     border-color: color-mix(in srgb, var(--oc-blue) 45%, var(--oc-border));
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
   }
-  .oven-schedule-buttons .reset-btn:hover,
-  .stop-confirm-actions .reset-btn:hover {
+  .oven-schedule-buttons .reset-btn:hover {
     background: color-mix(in srgb, var(--oc-blue) 16%, var(--oc-input-bg));
     box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24);
   }
@@ -1002,42 +1000,11 @@ const STYLE = `
     gap: 6px;
     flex: 1 1 100%;
   }
-  .stop-confirm-editor {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    margin-top: 8px;
-    padding: 8px 10px;
-    border-radius: 9px;
-    background: color-mix(in srgb, var(--oc-red) 10%, var(--oc-input-bg));
-    border: 1px solid color-mix(in srgb, var(--oc-red) 38%, transparent);
-  }
-  .stop-confirm-head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    min-width: 0;
-  }
-  .stop-confirm-head ha-icon {
-    --mdc-icon-size: 16px;
-    color: var(--oc-red);
-    flex-shrink: 0;
-  }
-  .stop-confirm-title {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.4px;
-    color: var(--oc-red);
-  }
   .stop-confirm-countdown {
-    margin-left: auto;
-    font-size: 10px;
     font-weight: 600;
     color: var(--oc-muted);
     white-space: nowrap;
   }
-  .stop-confirm-editor .active-edit-actions { margin-top: 0; }
   .edit-layer {
     position: absolute;
     inset: 0;
@@ -1924,8 +1891,9 @@ class OvenCard extends HTMLElement {
     draftKey,
     icon,
     title,
-    hint,
-    bodyHTML,
+    hint = "",
+    hintHTML = "",
+    bodyHTML = "",
     footerHTML = "",
     cancelAction,
   }) {
@@ -1938,12 +1906,12 @@ class OvenCard extends HTMLElement {
             <span class="edit-title-icon"><ha-icon icon="${esc(icon)}"></ha-icon></span>
             <div>
               <div class="edit-title">${esc(title)}</div>
-              <div class="edit-hint">${esc(hint)}</div>
+              <div class="edit-hint">${hintHTML || esc(hint)}</div>
             </div>
           </div>
           <button type="button" class="edit-close" data-action="${esc(cancelAction)}" data-draft-key="${esc(draftKey)}" title="${esc(L("edit_close"))}" aria-label="${esc(L("edit_close"))}"><ha-icon icon="mdi:close"></ha-icon></button>
         </div>
-        <div class="edit-body">${bodyHTML}</div>
+        ${bodyHTML ? `<div class="edit-body">${bodyHTML}</div>` : ""}
         ${footerHTML}
       </div>
     </div>`;
@@ -2545,6 +2513,7 @@ class OvenCard extends HTMLElement {
 
     let controlsHTML = "";
     let overlayHTML = "";
+    let stopOverlayHTML = "";
     if (hasControls) {
       const modeHTML = hasMode
         ? this._buildSelect(ents.oven_mode, "oven_mode", L("mode"), {
@@ -2900,20 +2869,22 @@ class OvenCard extends HTMLElement {
           cancelAction: "cancel-oven-schedule",
         });
       }
-      const stopConfirmHTML =
-        stopConfirmOpen && stopConfirmEntry
-          ? `<div class="stop-confirm-editor" data-draft-key="${esc(draftKey)}">
-              <div class="stop-confirm-head">
-                <ha-icon icon="mdi:alert-circle-outline"></ha-icon>
-                <span class="stop-confirm-title">${esc(L("stop_confirm_title"))}</span>
-                <span class="stop-confirm-countdown" data-stop-countdown="${esc(draftKey)}">${esc(L("stop_confirm_countdown", { seconds: Math.max(0, stopConfirmEntry.remaining) }))}</span>
-              </div>
-              <div class="active-edit-actions stop-confirm-actions">
-                <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-stop" data-draft-key="${esc(draftKey)}" data-entity="${esc(stopConfirmEntry.entity)}"><ha-icon icon="mdi:check"></ha-icon><span>${esc(L("schedule_confirm"))}</span></button>
-                <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-stop" data-draft-key="${esc(draftKey)}"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
-              </div>
-            </div>`
-          : "";
+      if (stopConfirmOpen && stopConfirmEntry) {
+        const countdown = L("stop_confirm_countdown", {
+          seconds: Math.max(0, stopConfirmEntry.remaining),
+        });
+        stopOverlayHTML = this._editDialogHTML({
+          draftKey,
+          icon: "mdi:alert-circle-outline",
+          title: L("stop_confirm_title"),
+          hintHTML: `<span class="stop-confirm-countdown" data-stop-countdown="${esc(draftKey)}">${esc(countdown)}</span>`,
+          footerHTML: `<div class="active-edit-actions edit-dialog-actions">
+            <button type="button" class="reset-btn active-edit-confirm" data-action="confirm-stop" data-draft-key="${esc(draftKey)}" data-entity="${esc(stopConfirmEntry.entity)}"><ha-icon icon="mdi:check"></ha-icon><span>${esc(L("schedule_confirm"))}</span></button>
+            <button type="button" class="reset-btn active-edit-cancel" data-action="cancel-stop" data-draft-key="${esc(draftKey)}"><ha-icon icon="mdi:close"></ha-icon><span>${esc(L("cancel"))}</span></button>
+          </div>`,
+          cancelAction: "cancel-stop",
+        });
+      }
       const modeHintHTML =
         useDraft && hasDraftMode && draftModeStartBlocked
           ? `<div class="control-hint"><ha-icon icon="mdi:information-outline"></ha-icon><span>${esc(L("start_mode_not_supported"))}</span></div>`
@@ -2922,7 +2893,6 @@ class OvenCard extends HTMLElement {
         ${modeHTML}
         ${steppers.length ? `<div class="steppers">${steppers.join("")}</div>` : ""}
         ${actions.length ? `<div class="actions">${actions.join("")}</div>` : ""}
-        ${stopConfirmHTML}
         ${modeHintHTML}
         ${startErrorKey ? `<div class="control-error"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${esc(L(startErrorKey))}</span></div>` : ""}
       </div>`;
@@ -2931,6 +2901,10 @@ class OvenCard extends HTMLElement {
     if (overlayHTML) {
       this._pendingEditOverlays = this._pendingEditOverlays || [];
       this._pendingEditOverlays.push(overlayHTML);
+    }
+    if (stopOverlayHTML) {
+      this._pendingEditOverlays = this._pendingEditOverlays || [];
+      this._pendingEditOverlays.push(stopOverlayHTML);
     }
 
     return `<section class="cavity status-${statusKey}${occupied ? " is-active" : ""}">
@@ -4280,6 +4254,7 @@ class OvenCard extends HTMLElement {
     this._startError = null;
     this._lastSignature = null;
     this._render();
+    this._focusEditDialog();
   }
 
   _startStopConfirmCountdown(draftKey, entry) {
@@ -5287,6 +5262,15 @@ class OvenCard extends HTMLElement {
   _onKeydown(e) {
     const target = e.target;
     if (e.key === "Escape") {
+      if (this._stopConfirmUI && this._stopConfirmUI.size) {
+        const draftKey = this._stopConfirmUI.keys().next().value;
+        this._clearStopConfirm(draftKey);
+        e.preventDefault();
+        this._startError = null;
+        this._lastSignature = null;
+        this._render();
+        return;
+      }
       const maps = [
         this._editTempUI,
         this._editTimeUI,
